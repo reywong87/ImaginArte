@@ -18,6 +18,88 @@ namespace ImaginArte.Server.Tests;
 public sealed class RoomHubTests
 {
     [Fact]
+    public async Task AutomaticReveal_PublicHttpAndSignalRKeepVotesAndOwnersPrivate()
+    {
+        using var application = CreateApplication();
+        using var client = application.CreateClient();
+        var rooms = application.Services.GetRequiredService<IRoomRepository>();
+        var room = Room.Create(new RoomCode("AUTO12"), automaticReveal: true);
+        var alice = PlayerId.New();
+        var bob = PlayerId.New();
+        var carla = PlayerId.New();
+        room.Join(alice, "Alice", AvatarId.Fox);
+        room.Join(bob, "Bob", AvatarId.Owl);
+        room.Join(carla, "Carla", AvatarId.Deer);
+        room.StartGame();
+        room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
+        room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
+        room.SubmitGuessCard(carla, room.GetHandFor(carla).First().Id);
+        var correct = room.VotingCardOwnerships.Single(card => card.IsStorytellerCard).VotingCardId;
+        room.CastVote(bob, correct);
+        await rooms.AddAsync(room);
+
+        await using var connection = CreateHubConnection(application);
+        var initial = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
+        await connection.StartAsync();
+        await SubscribeToRoomAsync(connection, "AUTO12");
+        await initial.WaitAsync(TimeSpan.FromSeconds(5));
+        var countdownUpdate = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
+        var voteResponse = await client.PostAsJsonAsync(
+            "/rooms/AUTO12/votes", new CastVoteRequest(carla.Value, correct.Value));
+        Assert.Equal(HttpStatusCode.OK, voteResponse.StatusCode);
+        var countdownEvent = (await countdownUpdate.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("room");
+        var countdownHttp = await client.GetFromJsonAsync<JsonElement>("/rooms/AUTO12");
+        var voteHttp = await voteResponse.Content.ReadFromJsonAsync<JsonElement>();
+        AssertAutomaticPublicState(countdownEvent, revealed: false, correct.Value);
+        AssertAutomaticPublicState(countdownHttp, revealed: false, correct.Value);
+        AssertAutomaticPublicState(voteHttp, revealed: false, correct.Value);
+        var deadline = countdownHttp.GetProperty("revealAtUtc").GetDateTimeOffset();
+
+        var next = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
+        var runner = new PendingRevealRunner(
+            application.Services.GetRequiredService<IPendingRevealRepository>(),
+            new FixedTimeProvider(deadline),
+            application.Services.GetRequiredService<RoomRealtimePublisher>(),
+            application.Services.GetRequiredService<RoomPresenceTracker>());
+        Assert.Equal(1, await runner.RunOnceAsync());
+        var revealEvent = (await next.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("room");
+        var revealHttp = await client.GetFromJsonAsync<JsonElement>("/rooms/AUTO12");
+        AssertAutomaticPublicState(revealEvent, revealed: true, correct.Value);
+        AssertAutomaticPublicState(revealHttp, revealed: true, correct.Value);
+        Assert.Equal(
+            countdownHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()),
+            revealHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()));
+    }
+
+    private static void AssertAutomaticPublicState(JsonElement room, bool revealed, string correct)
+    {
+        Assert.True(room.GetProperty("automaticReveal").GetBoolean());
+        Assert.Equal(revealed ? (int)RoomPhase.Reveal : (int)RoomPhase.VoteReveal, room.GetProperty("phase").GetInt32());
+        Assert.Equal(revealed, room.TryGetProperty("storytellerVotingCardId", out var identity));
+        if (revealed)
+        {
+            Assert.Equal(correct, identity.GetString());
+        }
+
+        Assert.Equal(!revealed, room.TryGetProperty("revealAtUtc", out _));
+        Assert.Equal(3, room.GetProperty("votingCards").GetArrayLength());
+        Assert.Empty(room.GetProperty("revealedCards").EnumerateArray());
+        Assert.All(room.GetProperty("votingCards").EnumerateArray(), card =>
+            Assert.Empty(card.GetProperty("votes").EnumerateArray()));
+        var json = room.GetRawText();
+        Assert.DoesNotContain("voterPlayerId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("voterName", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ownerPlayerId", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ownerName", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("isStorytellerCard", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
     public async Task Client_CanConnectToRoomsHub()
     {
         using var application = CreateApplication();

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ImaginArte.Contracts.Rooms;
 
 public sealed record CreateRoomRequest(string RoomCode, bool AutomaticReveal = false);
@@ -58,6 +60,15 @@ public sealed record RoomStateResponse(
     public int MaximumPlayers { get; init; }
 
     public Guid? HostPlayerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AutomaticReveal { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RevealAtUtc { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StorytellerVotingCardId { get; init; }
 }
 
 public sealed record PlayerStateResponse(Guid PlayerId, string Name, string AvatarId = "")

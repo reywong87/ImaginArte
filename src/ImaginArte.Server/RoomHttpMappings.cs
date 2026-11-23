@@ -36,7 +36,13 @@ internal static class RoomHttpMappings
                 IsConnected = presenceTracker.IsConnected(room.RoomCode, player.PlayerId)
             })
             .ToArray();
-        var exposeIndividualVotes = room.Phase is not GamePhase.Voting;
+        var automaticCeremony = room.AutomaticReveal
+            && room.Phase is GamePhase.VoteReveal or GamePhase.Reveal;
+        var exposeIndividualVotes = room.Phase is not GamePhase.Voting && !automaticCeremony;
+        var votingCards = room.AutomaticReveal && room.Phase == GamePhase.Reveal
+            ? room.RevealedCards.Select(card => new VotingCardState(
+                card.VotingCardId, card.CardId, card.DisplayNumber, []))
+            : room.VotingCards;
 
         return new RoomStateResponse(
             room.RoomCode,
@@ -54,7 +60,7 @@ internal static class RoomHttpMappings
             room.ExpectedSubmissionCount,
             room.VoteCount,
             room.ExpectedVoteCount,
-            room.VotingCards
+            votingCards
                 .Select(card => new VotingCardStateResponse(
                     card.VotingCardId,
                     card.CardId,
@@ -67,7 +73,7 @@ internal static class RoomHttpMappings
                             .ToArray()
                         : Array.Empty<VotingCardVoteStateResponse>()))
                 .ToArray(),
-            room.RevealedCards
+            (automaticCeremony ? [] : room.RevealedCards)
                 .Select(card => new RevealCardStateResponse(
                     card.VotingCardId,
                     card.CardId,
@@ -102,7 +108,14 @@ internal static class RoomHttpMappings
         {
             MinimumPlayers = Room.MinimumPlayers,
             MaximumPlayers = Room.MaximumPlayers,
-            HostPlayerId = players.FirstOrDefault()?.PlayerId
+            HostPlayerId = players.FirstOrDefault()?.PlayerId,
+            AutomaticReveal = room.AutomaticReveal ? true : null,
+            RevealAtUtc = room.AutomaticReveal && room.Phase == GamePhase.VoteReveal
+                ? room.RevealAtUtc
+                : null,
+            StorytellerVotingCardId = room.AutomaticReveal && room.Phase == GamePhase.Reveal
+                ? room.RevealedCards.Single(card => card.IsStorytellerCard).VotingCardId
+                : null
         };
     }
 }

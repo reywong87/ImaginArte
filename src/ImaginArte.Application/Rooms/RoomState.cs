@@ -59,6 +59,10 @@ public sealed record RoomState(
     IReadOnlyCollection<ScoreboardEntryState> Scoreboard,
     IReadOnlyCollection<WinningPlayerState> Winners)
 {
+    public bool AutomaticReveal { get; init; }
+
+    public DateTimeOffset? RevealAtUtc { get; init; }
+
     public static RoomState FromRoom(Room room)
     {
         var players = room.Players
@@ -122,6 +126,10 @@ public sealed record RoomState(
             revealedCards,
             roundScores,
             scoreboard,
-            winners);
+            winners)
+        {
+            AutomaticReveal = room.AutomaticReveal,
+            RevealAtUtc = room.RevealAtUtc
+        };
     }
 }
