@@ -7,7 +7,7 @@ This document is the screen source of truth for the shared TV and private mobile
 - TV is public, spacious, and readable from 2-3 metres. After the server confirms the game start, it shows the progress route as board context. The upper band is available to the route; phase/storyteller information appears in the central floating window, while live connection status appears in the lower-right corner. Central safe areas remain available for game content.
 - Mobile is private and uses a Night Wash stage with a restrained ornamental gold frame; Paper Warm is reserved for readable cards, clues, fields, and content panels. It never shows the full board and presents one clear primary action. A selection remains reversible until explicit confirmation.
 - Playable cards remain portrait `2:3`; no title or text overlays the illustration. Voting numbers sit outside the art.
-- While voting remains open, TV never shows hands, any selected or submitted-card owner, the storyteller card identity, individual votes, or which players made pending choices. After the server locks all votes, the dedicated vote-reveal state may show who voted for each card while keeping the storyteller card hidden until a separate TV action.
+- While voting remains open, TV never shows hands, any selected or submitted-card owner, the storyteller card identity, individual votes, or which players made pending choices. After votes lock, automatic React rooms keep individual votes and card owners private throughout the countdown and card reveal. Legacy rooms retain their manual vote-reveal flow as described in section 5.
 - During voting and revelation, cards occupy the board's central free area. During revelation, tokens do not move; token movement belongs only to board progress.
 - Major ceremonial windows follow the layered construction in `06-design-system.md`: CSS Night Wash surface, independent transparent texture PNG, reusable corner ornament, and CSS frame rules. The complete window mockup is a reference, not a stretchable runtime image.
 - The screen mockups in `docs/assets/visual-references/mockups/` guide composition and visual tone; they do not override this document's behavior, privacy, accessibility, or safety rules, and must not be rendered as complete screen images.
@@ -164,7 +164,7 @@ No TV action; guessers vote privately.
 ### States And Transitions
 Render cards in ascending display-number order and keep their positions and numbers stable as votes arrive. A complete count alone does not change the screen. During disconnection, keep the last public snapshot visible with the existing connection indicator; on reconnection, fetch and display a fresh public snapshot.
 
-When the server reports `VoteReveal`, SPEC 15 replaces the grid with the temporary neutral message **“Votación cerrada”** over the board. This temporary view shows no votes, results, or game controls and does not change the rules of the dedicated **Vote Reveal And Round Points** screen described below.
+When the server reports `VoteReveal`, automatic React rooms transition to the countdown described in section 5. The legacy React fallback retains the temporary neutral message **“Votación cerrada”**; legacy Blazor retains its manual vote-reveal flow. A complete vote count without the server phase change does not trigger either transition.
 
 ### Visual Composition
 In the central safe area, place **“VOTACIÓN · LA PISTA”** and the clue in the upper ceremonial panel. Place **“Elige en tu teléfono la carta del narrador”** in a separate strip below it. The clue panel fits its content up to the available width, with lateral padding that keeps the text clear of the ornaments. In the center, show portrait `2:3` cards in two rows of four when there are eight; center smaller sets without changing their order. Keep the numbers outside the art. In the lower ceremonial panel, put the count above the anonymous circles. Preserve the background, peripheral board route, and global connection indicator.
@@ -176,39 +176,53 @@ Show **“Pista no disponible”** if the clue is absent. Let the panel grow to 
 `docs/assets/visual-references/mockups/05-votacion-cartas-pista-recorrido-tv.png`.
 
 ### Acceptance Criteria
-At TV viewing distance, the clue, stable card numbers, and aggregate count are readable without revealing private information. The last view stays visible during disconnection; after recovery, the public snapshot determines whether the TV shows voting or the neutral closed message.
+At TV viewing distance, the clue, stable card numbers, and aggregate count are readable without revealing private information. The last view stays visible during disconnection; after recovery, the public snapshot determines whether the TV shows voting, the automatic reveal state, or the legacy fallback.
 
-## 5. Vote Reveal And Round Points
+## 5. Card Reveal And Legacy Round Points
 
 ### Purpose
-Reveal the voter-to-card mapping first, then reveal the narrator card and points earned in the completed round.
+In automatic React rooms, announce and reveal the storyteller card without revealing individual votes, other card owners, or scores. Legacy rooms retain their manual voter-to-card and round-points flow.
 
 ### User And Surface
-All players view TV. After votes are locked, the host uses a clearly labelled TV action to reveal the storyteller card; no guesser can act on or change a vote.
+All players view TV; no guesser can act on or change a locked vote. In an automatic React room, no TV action triggers or advances the reveal. In a legacy room, the host uses the existing clearly labelled TV action to reveal the storyteller card after votes are locked.
 
 ### Visible Information
-Before the narrator card is revealed: clue, card set, and the name of each guesser next to the card they voted for. Keep the narrator card unmarked. After the explicit reveal action: narrator-card label, public vote distribution, each player's round-point change, total-score scoreboard, and neutral result summary.
+**Automatic React:** keep the clue, peripheral route with stationary tokens, and connection indicator visible. When the server enters `VoteReveal`, show **“La carta de [nombre] es…”** alone for one second, then `3`, `2`, and `1` below it for one second each. Until the server confirms `Reveal`, do not identify the storyteller card; if confirmation is delayed, keep the announcement without a number. Once confirmed, show the correct card large for two seconds, then move and reduce it over 600 ms to its numbered position. Only when it arrives do the other cards appear together with a brief fade. Retain the voting grid's order and numbers, highlight the correct card, and show **“La carta de [nombre] es la [número]”** while the server remains in `Reveal`.
+
+**Legacy:** before the narrator card is revealed, show the clue, card set, and each guesser's name next to the card they voted for, without marking the narrator card. After the explicit reveal and subsequent score resolution, the legacy flow may show the narrator-card label, public vote distribution, round-point changes, total scoreboard, and neutral result summary.
 
 ### Prohibited Information
-Private hands, private mobile confirmations, token movement or updated board positions before the next screen, and the narrator-card identity before the explicit reveal action.
+In all flows, exclude private hands, private mobile confirmations, token movement or updated board positions before the next screen, and the narrator-card identity before the server confirms its reveal.
+
+For the automatic countdown and reveal, also exclude individual votes, vote counts per card, voter identities, card owners other than the identified narrator, round points, scoreboard, and advance controls. Public HTTP and SignalR data must not contain individual votes or card owners during these phases; hiding received private data in the UI is insufficient.
 
 ### Primary Action
-In the first reveal state, host selects **Reveal storyteller card**. The server rejects this action until all votes are locked. After the card reveal and score resolution, host selects **Show board progress**; no automatic advance.
+**Automatic React:** no TV action. The server controls the reveal deadline; the screen does not send a reveal command, calculate scores, or advance the round.
+
+**Legacy:** in the first reveal state, the host selects **Reveal storyteller card**. The server rejects it until all votes are locked. After card reveal and score resolution, the host selects **Show board progress**; no automatic advance.
 
 ### States And Transitions
-The vote-reveal state shows the voter-to-card mapping while withholding the storyteller-card marker. The explicit reveal action transitions to the card-revealed state; score information appears only after that transition. Result-ready waits for host. Transition to **Board progress after scoring**, or to **End of game and tie** when the resolved phase says the game has ended.
+**Automatic React:** the last valid vote closes voting and the server fixes a deadline four seconds later. The countdown uses that deadline, but only the server transitions the room to `Reveal`, including when no TV is connected. The TV remains in the final card grid while the room remains in `Reveal`; it does not automatically score or advance.
+
+On late entry, reload, or reconnection, fetch a fresh public snapshot rather than replaying events. During the countdown, show the current point in time; if already in `Reveal`, show the final grid without replaying the large-card presentation. With reduced motion, preserve the announcement and countdown, then switch directly to the final grid after server confirmation.
+
+**Legacy:** the vote-reveal state shows the voter-to-card mapping while withholding the storyteller-card marker. The explicit reveal action transitions to the card-revealed state; score information appears only after that transition and score resolution. Result-ready waits for the host. Transition to **Board progress after scoring**, or to **End of game and tie** when the resolved phase says the game has ended.
 
 ### Visual Composition
-Keep cards in the central wide safe area. Use labels and connectors outside the illustrations for narrator and vote relationships. Scores occupy the lower safe band; board tokens remain frozen.
+Keep cards in the central wide safe area and board tokens frozen. For automatic React, retain the centered voting grid, clue, and connection indicator; use the reference for the announcement and highlighted card, but omit its scoreboard and vote labels. For legacy results, labels and connectors for narrator and vote relationships sit outside illustrations; scores occupy the lower safe band.
 
 ### Accessibility
-Narrator identification, vote counts, and points use text plus connectors or position, never color only. Reveal changes respect reduced motion through instant labels or brief fades.
+Identify the storyteller card with text as well as an outline, never color alone. If its illustration is missing or fails, keep the card's space and number, show **“Imagen no disponible”**, and preserve the textual identification without exposing a technical ID. Check the announcement, large card, and grid at 1920 × 1080 and 1280 × 720 without overlap with the route or connection indicator. In the legacy flow, vote counts and points use text plus connectors or position. Respect reduced-motion preferences as described above.
 
 ### Visual Reference
 `docs/assets/visual-references/mockups/06-revelacion-puntuacion-recorrido-tv.png`.
 
 ### Acceptance Criteria
-Before all votes are locked, no individual vote or voter identity is public. After the lock, the vote-reveal state shows the voter-to-card mapping without marking the narrator card. Only the explicit **Reveal storyteller card** action marks that card; scoring remains unavailable until then. No token moves during this screen.
+**Automatic React:** only the server's phase change starts the countdown; the server confirms the card reveal after its deadline. The live presentation, recovery, and reduced-motion behavior follow the transitions above. No individual votes or owners are delivered publicly during countdown or reveal, and no votes, points, scoreboard, or advance controls appear on this screen.
+
+**Legacy:** before all votes are locked, no individual vote or voter identity is public. After the lock, the vote-reveal state shows the voter-to-card mapping without marking the narrator card. Only the explicit **Reveal storyteller card** action marks that card; scoring remains unavailable until then.
+
+No token moves during either flow's reveal.
 
 ## 6. Board Progress After Scoring
 
