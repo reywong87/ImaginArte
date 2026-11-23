@@ -2,7 +2,7 @@ using ImaginArte.Domain;
 
 namespace ImaginArte.Application.Rooms;
 
-public sealed record CreateRoomCommand(string RoomCode);
+public sealed record CreateRoomCommand(string RoomCode, bool AutomaticReveal = false);
 
 public sealed record CreateRoomResult(RoomState Room);
 
@@ -29,7 +29,7 @@ public sealed class CreateRoomHandler
             throw new RoomAlreadyExistsException(roomCode.Value);
         }
 
-        var room = Room.Create(roomCode);
+        var room = Room.Create(roomCode, automaticReveal: command.AutomaticReveal);
 
         await _rooms.AddAsync(room, cancellationToken);
 

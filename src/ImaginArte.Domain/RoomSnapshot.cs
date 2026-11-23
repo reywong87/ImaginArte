@@ -14,7 +14,9 @@ public sealed record RoomSnapshot(
     IReadOnlyCollection<VotingCardOwnership> VotingCardOwnerships,
     IReadOnlyCollection<Vote> Votes,
     IReadOnlyCollection<PlayerScore> Scoreboard,
-    IReadOnlyCollection<PlayerRoundScore> RoundScores);
+    IReadOnlyCollection<PlayerRoundScore> RoundScores,
+    bool AutomaticReveal = false,
+    DateTimeOffset? RevealAtUtc = null);
 
 public sealed record PlayerSnapshot(
     PlayerId Id,

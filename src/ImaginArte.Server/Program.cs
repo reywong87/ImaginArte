@@ -105,7 +105,7 @@ app.MapPost("/rooms", async (
 {
     return await HandleRoomRequestAsync(
         async () => (await handler.HandleAsync(
-            new CreateRoomCommand(request.RoomCode),
+            new CreateRoomCommand(request.RoomCode, request.AutomaticReveal),
             cancellationToken)).Room.ToHttpResponse(presenceTracker),
         room => Results.Created($"/rooms/{room.RoomCode}", room));
 });

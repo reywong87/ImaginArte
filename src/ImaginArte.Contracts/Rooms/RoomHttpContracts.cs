@@ -1,6 +1,6 @@
 namespace ImaginArte.Contracts.Rooms;
 
-public sealed record CreateRoomRequest(string RoomCode);
+public sealed record CreateRoomRequest(string RoomCode, bool AutomaticReveal = false);
 
 public sealed record UpdateRoomTargetScoreRequest(int TargetScore);
 

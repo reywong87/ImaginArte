@@ -37,6 +37,10 @@ public sealed class Room
 
     public int TargetScore { get; private set; }
 
+    public bool AutomaticReveal { get; private set; }
+
+    public DateTimeOffset? RevealAtUtc { get; private set; }
+
     public PlayerId? CurrentStorytellerId { get; private set; }
 
     public CardId? StorytellerCardId { get; private set; }
@@ -152,11 +156,15 @@ public sealed class Room
     public static Room Create(
         RoomCode code,
         int targetScore = DefaultTargetScore,
-        IRandomNumberGenerator? randomNumberGenerator = null)
+        IRandomNumberGenerator? randomNumberGenerator = null,
+        bool automaticReveal = false)
     {
         ArgumentNullException.ThrowIfNull(code);
 
-        return new Room(code, targetScore, randomNumberGenerator ?? new SharedRandomNumberGenerator());
+        return new Room(code, targetScore, randomNumberGenerator ?? new SharedRandomNumberGenerator())
+        {
+            AutomaticReveal = automaticReveal
+        };
     }
 
     public RoomSnapshot ToSnapshot()
@@ -177,7 +185,9 @@ public sealed class Room
             _votingCardOwnerships.ToArray(),
             _votes.ToArray(),
             _scoreboard.ToArray(),
-            _roundScoreResult?.PlayerScores.ToArray() ?? Array.Empty<PlayerRoundScore>());
+            _roundScoreResult?.PlayerScores.ToArray() ?? Array.Empty<PlayerRoundScore>(),
+            AutomaticReveal,
+            RevealAtUtc);
     }
 
     public static Room Restore(
@@ -194,7 +204,9 @@ public sealed class Room
             Phase = snapshot.Phase,
             CurrentStorytellerId = snapshot.CurrentStorytellerId,
             StorytellerCardId = snapshot.StorytellerCardId,
-            Clue = snapshot.Clue
+            Clue = snapshot.Clue,
+            AutomaticReveal = snapshot.AutomaticReveal,
+            RevealAtUtc = snapshot.RevealAtUtc
         };
 
         foreach (var playerSnapshot in snapshot.Players)
@@ -395,7 +407,7 @@ public sealed class Room
         }
     }
 
-    public void CastVote(PlayerId voterId, VotingCardId votingCardId)
+    public void CastVote(PlayerId voterId, VotingCardId votingCardId, DateTimeOffset? now = null)
     {
         if (Phase != GamePhase.Voting)
         {
@@ -445,17 +457,27 @@ public sealed class Room
 
         if (VoteCount == ExpectedVoteCount)
         {
+            RevealAtUtc = AutomaticReveal ? (now ?? DateTimeOffset.UtcNow).AddSeconds(4) : null;
             Phase = GamePhase.VoteReveal;
         }
     }
 
-    public void RevealStorytellerCard()
+    public void RevealStorytellerCard() => RevealStorytellerCard(DateTimeOffset.UtcNow);
+
+    public void RevealStorytellerCard(DateTimeOffset now)
     {
         if (Phase != GamePhase.VoteReveal)
         {
             throw new DomainRuleViolationException(
                 DomainErrorCode.RoomNotReadyForStorytellerReveal,
                 "The storyteller card can only be revealed after all votes have been locked.");
+        }
+
+        if (AutomaticReveal && (RevealAtUtc is not { } deadline || now < deadline))
+        {
+            throw new DomainRuleViolationException(
+                DomainErrorCode.RoomNotReadyForStorytellerReveal,
+                "The automatic storyteller reveal deadline has not been reached.");
         }
 
         Phase = GamePhase.Reveal;
@@ -580,6 +602,7 @@ public sealed class Room
         CurrentStorytellerId = _players[nextStorytellerIndex].Id;
         StorytellerCardId = null;
         Clue = null;
+        RevealAtUtc = null;
         _guessCardSubmissions.Clear();
         _votingCardOwnerships.Clear();
         _votes.Clear();

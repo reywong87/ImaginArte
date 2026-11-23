@@ -117,7 +117,7 @@ public sealed class SqliteRoomRepositoryTests
     {
         await using var database = TemporarySqliteDatabase.Create();
         var firstRepository = database.CreateRepository();
-        var room = Room.Create(new RoomCode("ABC123"));
+        var room = Room.Create(new RoomCode("ABC123"), automaticReveal: true);
         var aliceId = PlayerId.New();
         var bobId = PlayerId.New();
         var carlaId = PlayerId.New();
@@ -150,6 +150,9 @@ public sealed class SqliteRoomRepositoryTests
 
         Assert.NotNull(savedRoom);
         Assert.Equal(GamePhase.VoteReveal, savedRoom.Phase);
+        Assert.True(savedRoom.AutomaticReveal);
+        Assert.NotNull(savedRoom.RevealAtUtc);
+        Assert.Equal(room.RevealAtUtc, savedRoom.RevealAtUtc);
         Assert.Equal(2, savedRoom.VoteCount);
         Assert.Equal(
             room.VotingCards

@@ -1000,6 +1000,28 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void AutomaticReveal_UsesFinalVoteDeadlineAndRejectsEarlyOrDuplicateReveal()
+    {
+        var (legacyRoom, _, bobId, carlaId) = CreateRoomWaitingForVoting();
+        var room = Room.Restore(legacyRoom.ToSnapshot() with { AutomaticReveal = true });
+        var storytellerCard = room.VotingCardOwnerships.Single(card => card.IsStorytellerCard).VotingCardId;
+        var now = new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero);
+
+        room.CastVote(bobId, storytellerCard, now);
+        Assert.Null(room.RevealAtUtc);
+        room.CastVote(carlaId, storytellerCard, now.AddSeconds(2));
+
+        Assert.Equal(now.AddSeconds(6), room.RevealAtUtc);
+        var restored = Room.Restore(room.ToSnapshot());
+        Assert.True(restored.AutomaticReveal);
+        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCard(now.AddSeconds(5)));
+        Assert.Equal(GamePhase.VoteReveal, restored.Phase);
+        restored.RevealStorytellerCard(now.AddSeconds(6));
+        Assert.Equal(GamePhase.Reveal, restored.Phase);
+        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCard(now.AddSeconds(7)));
+    }
+
+    [Fact]
     public void RevealStorytellerCard_WhenVotesAreLocked_MovesRoomToReveal()
     {
         var (room, _, bobId, carlaId) = CreateRoomWaitingForVoting();

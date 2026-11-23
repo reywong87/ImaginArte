@@ -43,7 +43,7 @@ export async function createRoom(roomCode: string): Promise<CreatedRoom> {
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ roomCode }),
+    body: JSON.stringify({ roomCode, automaticReveal: true }),
   })
 
   if (!response.ok) {
