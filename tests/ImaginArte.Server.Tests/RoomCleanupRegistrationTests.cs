@@ -4,11 +4,43 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ImaginArte.Application.Rooms;
 using ImaginArte.Infrastructure.Persistence;
+using ImaginArte.Domain;
 
 namespace ImaginArte.Server.Tests;
 
 public sealed class RoomCleanupRegistrationTests
 {
+    [Fact]
+    public async Task PendingRevealRunner_RevealsWithoutConnectedTvAndDoesNotScore()
+    {
+        using var application = CreateApplication("InMemory", cleanupEnabled: false);
+        var repository = application.Services.GetRequiredService<IRoomRepository>();
+        var room = Room.Create(new RoomCode("AUTO12"), automaticReveal: true);
+        var alice = PlayerId.New();
+        var bob = PlayerId.New();
+        var carla = PlayerId.New();
+        room.Join(alice, "Alice", AvatarId.Fox);
+        room.Join(bob, "Bob", AvatarId.Owl);
+        room.Join(carla, "Carla", AvatarId.Deer);
+        room.StartGame();
+        room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
+        room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
+        room.SubmitGuessCard(carla, room.GetHandFor(carla).First().Id);
+        var card = room.VotingCardOwnerships.Single(item => item.IsStorytellerCard).VotingCardId;
+        room.CastVote(bob, card, DateTimeOffset.UtcNow.AddSeconds(-10));
+        room.CastVote(carla, card, DateTimeOffset.UtcNow.AddSeconds(-10));
+        await repository.AddAsync(room);
+
+        var runner = application.Services.GetRequiredService<PendingRevealRunner>();
+        await runner.RunOnceAsync();
+
+        var saved = await repository.GetByCodeAsync(room.Code);
+        Assert.NotNull(saved);
+        Assert.Equal(GamePhase.Reveal, saved.Phase);
+        Assert.Empty(saved.RoundScores);
+        Assert.Equal(0, await runner.RunOnceAsync());
+    }
+
     [Fact]
     public void SQLiteProvider_WithCleanupEnabled_RegistersCleanupServices()
     {

@@ -462,22 +462,37 @@ public sealed class Room
         }
     }
 
-    public void RevealStorytellerCard() => RevealStorytellerCard(DateTimeOffset.UtcNow);
+    public void RevealStorytellerCard()
+    {
+        if (AutomaticReveal)
+        {
+            throw new DomainRuleViolationException(
+                DomainErrorCode.RoomNotReadyForStorytellerReveal,
+                "Automatic rooms cannot be revealed manually.");
+        }
 
-    public void RevealStorytellerCard(DateTimeOffset now)
+        RevealStorytellerCardCore();
+    }
+
+    public void RevealStorytellerCardWhenDue(DateTimeOffset now)
+    {
+        if (!AutomaticReveal || RevealAtUtc is not { } deadline || now < deadline)
+        {
+            throw new DomainRuleViolationException(
+                DomainErrorCode.RoomNotReadyForStorytellerReveal,
+                "The automatic storyteller reveal deadline has not been reached.");
+        }
+
+        RevealStorytellerCardCore();
+    }
+
+    private void RevealStorytellerCardCore()
     {
         if (Phase != GamePhase.VoteReveal)
         {
             throw new DomainRuleViolationException(
                 DomainErrorCode.RoomNotReadyForStorytellerReveal,
                 "The storyteller card can only be revealed after all votes have been locked.");
-        }
-
-        if (AutomaticReveal && (RevealAtUtc is not { } deadline || now < deadline))
-        {
-            throw new DomainRuleViolationException(
-                DomainErrorCode.RoomNotReadyForStorytellerReveal,
-                "The automatic storyteller reveal deadline has not been reached.");
         }
 
         Phase = GamePhase.Reveal;

@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace ImaginArte.Infrastructure.Persistence;
 
-public sealed class PostgresRoomRepository : IRoomRepository, IRoomCleanupRepository
+public sealed class PostgresRoomRepository : IRoomRepository, IRoomCleanupRepository, IPendingRevealRepository
 {
     private const string UniqueViolationSqlState = "23505";
     private readonly string _connectionString;
@@ -44,6 +44,51 @@ public sealed class PostgresRoomRepository : IRoomRepository, IRoomCleanupReposi
         return serializedRoom is string value
             ? RoomJsonSerializer.Deserialize(value)
             : null;
+    }
+
+    public async Task<IReadOnlyCollection<Room>> RevealDueAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureDatabaseCreatedAsync(cancellationToken);
+        var candidates = new List<(string Serialized, Room Room)>();
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using (var query = new NpgsqlCommand("""SELECT "SerializedRoom" FROM "Rooms";""", connection))
+        await using (var reader = await query.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var serialized = reader.GetString(0);
+                var room = RoomJsonSerializer.Deserialize(serialized);
+                if (room is { AutomaticReveal: true, Phase: GamePhase.VoteReveal, RevealAtUtc: { } deadline }
+                    && deadline <= now)
+                {
+                    candidates.Add((serialized, room));
+                }
+            }
+        }
+
+        var revealed = new List<Room>();
+        foreach (var (serialized, room) in candidates)
+        {
+            room.RevealStorytellerCardWhenDue(now);
+            await using var update = new NpgsqlCommand(
+                """
+                UPDATE "Rooms" SET "SerializedRoom" = @newRoom, "UpdatedAtUtc" = @updatedAtUtc
+                WHERE "RoomCode" = @roomCode AND "SerializedRoom" = @originalRoom;
+                """, connection);
+            update.Parameters.AddWithValue("newRoom", RoomJsonSerializer.Serialize(room));
+            update.Parameters.AddWithValue("updatedAtUtc", now.ToUniversalTime());
+            update.Parameters.AddWithValue("roomCode", room.Code.Value);
+            update.Parameters.AddWithValue("originalRoom", serialized);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) == 1)
+            {
+                revealed.Add(room);
+            }
+        }
+
+        return revealed;
     }
 
     public async Task AddAsync(

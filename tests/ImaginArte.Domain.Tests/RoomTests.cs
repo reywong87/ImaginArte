@@ -1014,11 +1014,12 @@ public sealed class RoomTests
         Assert.Equal(now.AddSeconds(6), room.RevealAtUtc);
         var restored = Room.Restore(room.ToSnapshot());
         Assert.True(restored.AutomaticReveal);
-        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCard(now.AddSeconds(5)));
+        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCardWhenDue(now.AddSeconds(5)));
+        Assert.Throws<DomainRuleViolationException>(restored.RevealStorytellerCard);
         Assert.Equal(GamePhase.VoteReveal, restored.Phase);
-        restored.RevealStorytellerCard(now.AddSeconds(6));
+        restored.RevealStorytellerCardWhenDue(now.AddSeconds(6));
         Assert.Equal(GamePhase.Reveal, restored.Phase);
-        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCard(now.AddSeconds(7)));
+        Assert.Throws<DomainRuleViolationException>(() => restored.RevealStorytellerCardWhenDue(now.AddSeconds(7)));
     }
 
     [Fact]

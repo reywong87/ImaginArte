@@ -3,10 +3,31 @@ using ImaginArte.Domain;
 
 namespace ImaginArte.Infrastructure.Persistence;
 
-public sealed class InMemoryRoomRepository : IRoomRepository
+public sealed class InMemoryRoomRepository : IRoomRepository, IPendingRevealRepository
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Room> _rooms = new(StringComparer.Ordinal);
+
+    public Task<IReadOnlyCollection<Room>> RevealDueAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var revealed = new List<Room>();
+            foreach (var room in _rooms.Values)
+            {
+                if (room.AutomaticReveal && room.Phase == GamePhase.VoteReveal && room.RevealAtUtc <= now)
+                {
+                    room.RevealStorytellerCardWhenDue(now);
+                    revealed.Add(Room.Restore(room.ToSnapshot()));
+                }
+            }
+
+            return Task.FromResult<IReadOnlyCollection<Room>>(revealed);
+        }
+    }
 
     public Task<Room?> GetByCodeAsync(RoomCode code, CancellationToken cancellationToken = default)
     {

@@ -39,6 +39,8 @@ switch (persistenceProvider.ToUpperInvariant())
             services => services.GetRequiredService<SqliteRoomRepository>());
         builder.Services.AddSingleton<IRoomCleanupRepository>(
             services => services.GetRequiredService<SqliteRoomRepository>());
+        builder.Services.AddSingleton<IPendingRevealRepository>(
+            services => services.GetRequiredService<SqliteRoomRepository>());
         break;
     case "POSTGRESQL":
         var postgresConnectionString = builder.Configuration["Persistence:ConnectionString"];
@@ -54,9 +56,15 @@ switch (persistenceProvider.ToUpperInvariant())
             services => services.GetRequiredService<PostgresRoomRepository>());
         builder.Services.AddSingleton<IRoomCleanupRepository>(
             services => services.GetRequiredService<PostgresRoomRepository>());
+        builder.Services.AddSingleton<IPendingRevealRepository>(
+            services => services.GetRequiredService<PostgresRoomRepository>());
         break;
     case "INMEMORY":
-        builder.Services.AddSingleton<IRoomRepository, InMemoryRoomRepository>();
+        builder.Services.AddSingleton<InMemoryRoomRepository>();
+        builder.Services.AddSingleton<IRoomRepository>(
+            services => services.GetRequiredService<InMemoryRoomRepository>());
+        builder.Services.AddSingleton<IPendingRevealRepository>(
+            services => services.GetRequiredService<InMemoryRoomRepository>());
         break;
     default:
         throw new InvalidOperationException(
@@ -88,6 +96,8 @@ builder.Services.AddTransient<GetRoomStateHandler>();
 builder.Services.AddTransient<GetPlayerPrivateStateHandler>();
 builder.Services.AddTransient<RoomRealtimePublisher>();
 builder.Services.AddSingleton<RoomPresenceTracker>();
+builder.Services.AddSingleton<PendingRevealRunner>();
+builder.Services.AddHostedService<PendingRevealBackgroundService>();
 
 var app = builder.Build();
 

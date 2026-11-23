@@ -171,6 +171,41 @@ public sealed class SqliteRoomRepositoryTests
     }
 
     [Fact]
+    public async Task AutomaticReveal_RecoversAfterRestartAndTransitionsOnlyOnce()
+    {
+        await using var database = TemporarySqliteDatabase.Create();
+        var initialRepository = database.CreateRepository();
+        var room = Room.Create(new RoomCode("ABC123"), automaticReveal: true);
+        var alice = PlayerId.New();
+        var bob = PlayerId.New();
+        var carla = PlayerId.New();
+        room.Join(alice, "Alice", AvatarId.Fox);
+        room.Join(bob, "Bob", AvatarId.Owl);
+        room.Join(carla, "Carla", AvatarId.Deer);
+        room.StartGame();
+        room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
+        room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
+        room.SubmitGuessCard(carla, room.GetHandFor(carla).First().Id);
+        var card = room.VotingCardOwnerships.Single(item => item.IsStorytellerCard).VotingCardId;
+        var closedAt = new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero);
+        room.CastVote(bob, card, closedAt);
+        room.CastVote(carla, card, closedAt);
+        await initialRepository.AddAsync(room);
+
+        var restarted = database.CreateRepository();
+        Assert.Empty(await restarted.RevealDueAsync(closedAt.AddSeconds(3)));
+        var results = await Task.WhenAll(
+            restarted.RevealDueAsync(closedAt.AddSeconds(4)),
+            database.CreateRepository().RevealDueAsync(closedAt.AddSeconds(4)));
+        Assert.Single(results.SelectMany(result => result));
+        Assert.Empty(await restarted.RevealDueAsync(closedAt.AddSeconds(5)));
+        var saved = await restarted.GetByCodeAsync(room.Code);
+        Assert.NotNull(saved);
+        Assert.Equal(GamePhase.Reveal, saved.Phase);
+        Assert.Empty(saved.RoundScores);
+    }
+
+    [Fact]
     public async Task AddAsync_WhenRoomCodeAlreadyExists_Throws()
     {
         await using var database = TemporarySqliteDatabase.Create();

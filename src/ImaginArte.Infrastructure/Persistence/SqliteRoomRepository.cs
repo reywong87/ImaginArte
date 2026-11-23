@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ImaginArte.Infrastructure.Persistence;
 
-public sealed class SqliteRoomRepository : IRoomRepository, IRoomCleanupRepository
+public sealed class SqliteRoomRepository : IRoomRepository, IRoomCleanupRepository, IPendingRevealRepository
 {
     private const int SqliteConstraintErrorCode = 19;
     private readonly string _connectionString;
@@ -41,6 +41,51 @@ public sealed class SqliteRoomRepository : IRoomRepository, IRoomCleanupReposito
         return serializedRoom is string value
             ? RoomJsonSerializer.Deserialize(value)
             : null;
+    }
+
+    public async Task<IReadOnlyCollection<Room>> RevealDueAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var candidates = new List<(string Serialized, Room Room)>();
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT SerializedRoom FROM Rooms;";
+            await using var reader = await query.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var serialized = reader.GetString(0);
+                var room = RoomJsonSerializer.Deserialize(serialized);
+                if (room is { AutomaticReveal: true, Phase: GamePhase.VoteReveal, RevealAtUtc: { } deadline }
+                    && deadline <= now)
+                {
+                    candidates.Add((serialized, room));
+                }
+            }
+        }
+
+        var revealed = new List<Room>();
+        foreach (var (serialized, room) in candidates)
+        {
+            room.RevealStorytellerCardWhenDue(now);
+            await using var update = connection.CreateCommand();
+            update.CommandText = """
+                UPDATE Rooms SET SerializedRoom = $newRoom, UpdatedAtUtc = $updatedAtUtc
+                WHERE RoomCode = $roomCode AND SerializedRoom = $originalRoom;
+                """;
+            update.Parameters.AddWithValue("$newRoom", RoomJsonSerializer.Serialize(room));
+            update.Parameters.AddWithValue("$updatedAtUtc", now.ToString("O"));
+            update.Parameters.AddWithValue("$roomCode", room.Code.Value);
+            update.Parameters.AddWithValue("$originalRoom", serialized);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) == 1)
+            {
+                revealed.Add(room);
+            }
+        }
+
+        return revealed;
     }
 
     public async Task AddAsync(
