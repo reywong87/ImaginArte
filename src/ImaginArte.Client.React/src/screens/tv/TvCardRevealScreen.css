@@ -1,0 +1,93 @@
+.tv-card-reveal {
+  position: absolute;
+  top: 18svh;
+  left: 50%;
+  display: flex;
+  box-sizing: border-box;
+  width: min(52vw, 62rem);
+  max-height: 76svh;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.4rem, 1vh, 0.8rem);
+  transform: translateX(-50%);
+  color: #fbf4e2;
+  text-align: center;
+}
+
+.tv-card-reveal .tv-card-reveal__clue {
+  max-width: 100%;
+  padding: clamp(0.65rem, 1.2vh, 1rem) clamp(3.5rem, 4vw, 4.5rem);
+  background-color: #08263e;
+}
+
+.tv-card-reveal__clue-content {
+  position: relative;
+}
+
+.tv-card-reveal__clue h2 {
+  margin: 0 0 0.35rem;
+  color: #f4d18a;
+  font-size: clamp(0.9rem, 1.15vw, 1.3rem);
+  letter-spacing: 0.12em;
+}
+
+.tv-card-reveal__countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.tv-card-reveal .tv-card-reveal__announcement {
+  padding: 1rem 3rem;
+}
+
+.tv-card-reveal__announcement p,
+.tv-card-reveal__result {
+  position: relative;
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(1.3rem, 2vw, 2.4rem);
+}
+
+.tv-card-reveal .tv-card-reveal__result {
+  padding: 0.35rem 1.5rem;
+}
+
+.tv-card-reveal__count {
+  margin: 0;
+  color: #fff0b0;
+  font-family: Georgia, serif;
+  font-size: clamp(4rem, 10vh, 8rem);
+  font-weight: 700;
+  text-shadow: 0 2px 10px #08263e;
+}
+
+.tv-card-reveal__stage {
+  position: relative;
+  display: grid;
+  width: 100%;
+  place-items: start center;
+}
+
+.tv-card-reveal__grid-placeholder {
+  visibility: hidden;
+}
+
+.tv-card-reveal__featured {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(22svh, 15rem);
+  transform: translateX(-50%);
+}
+
+.tv-voting__card--correct .tv-voting__art {
+  border: 3px solid #ffd86a;
+  box-shadow: 0 0 0 2px #855315, 0 0 1rem #ffd86a;
+}
+
+.tv-card-reveal__unavailable {
+  padding: 1rem;
+  background: #08263e;
+}

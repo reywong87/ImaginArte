@@ -14,7 +14,7 @@ export type RoomRealtimeStatus =
   | 'disconnected'
 
 export interface RoomRealtimeCallbacks {
-  onRoomUpdated: (room: RoomStateResponse) => void
+  onRoomUpdated: (room: RoomStateResponse, source: 'live' | 'snapshot') => void
   onStatusChanged: (status: RoomRealtimeStatus) => void
   onError: (error: unknown) => void
 }
@@ -28,6 +28,7 @@ export function createRoomRealtimeClient(
   roomCode: string,
   callbacks: RoomRealtimeCallbacks,
 ): RoomRealtimeClient {
+  let recovering = true
   const connection = new HubConnectionBuilder()
     .withUrl(`${getRoomsApiBaseUrl()}/hubs/rooms`)
     .withAutomaticReconnect()
@@ -40,10 +41,11 @@ export function createRoomRealtimeClient(
       return
     }
 
-    callbacks.onRoomUpdated(event.room)
+    callbacks.onRoomUpdated(event.room, recovering ? 'snapshot' : 'live')
   })
 
   connection.onreconnecting(() => {
+    recovering = true
     callbacks.onStatusChanged('reconnecting')
   })
 
@@ -73,7 +75,8 @@ export function createRoomRealtimeClient(
   async function subscribeAndLoadSnapshot() {
     await connection.invoke('SubscribeToRoom', roomCode)
     const currentRoom = await getRoomState(roomCode)
-    callbacks.onRoomUpdated(currentRoom)
+    callbacks.onRoomUpdated(currentRoom, 'snapshot')
+    recovering = false
   }
 
   return {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { motion } from 'motion/react'
 import CeremonialWindowDecorations from '../../components/CeremonialWindowDecorations'
 import type { RoomStateResponse, VotingCardStateResponse } from '../../models/roomState'
 import { resolveCardAsset, type CardAssetResolution } from '../../services/cardAssets'
@@ -30,11 +31,7 @@ function TvVotingScreen({ room }: TvVotingScreenProps) {
         Elige en tu teléfono la carta del narrador
       </p>
 
-      <ol className={`tv-voting__cards${orderedCards.length <= 4 ? ' tv-voting__cards--single-row' : ''}`} aria-label="Cartas de votación">
-        {orderedCards.map((card) => (
-          <TvVotingCard card={card} key={card.votingCardId} />
-        ))}
-      </ol>
+      <TvVotingGrid cards={orderedCards} />
 
       <div className="tv-voting__progress tv-lobby-panel" role="status" aria-live="polite">
         <CeremonialWindowDecorations />
@@ -56,7 +53,44 @@ function TvVotingScreen({ room }: TvVotingScreenProps) {
   )
 }
 
-function TvVotingCard({ card }: { card: Pick<VotingCardStateResponse, 'cardId' | 'displayNumber'> }) {
+export function TvVotingGrid({
+  cards,
+  correctId,
+  showOthers = true,
+  showCorrect = true,
+  sharedLayout = false,
+}: {
+  cards: VotingCardStateResponse[]
+  correctId?: string
+  showOthers?: boolean
+  showCorrect?: boolean
+  sharedLayout?: boolean
+}) {
+  const orderedCards = [...cards].sort((a, b) => a.displayNumber - b.displayNumber)
+  return (
+    <ol className={`tv-voting__cards${orderedCards.length <= 4 ? ' tv-voting__cards--single-row' : ''}`} aria-label="Cartas de votación">
+      {orderedCards.map((card) => {
+        const correct = card.votingCardId === correctId
+        const visible = correct ? showCorrect : showOthers
+        return (
+          <motion.li
+            className={`tv-voting__card${correct ? ' tv-voting__card--correct' : ''}`}
+            key={card.votingCardId}
+            layoutId={correct && visible && sharedLayout ? 'storyteller-card' : undefined}
+            transition={{ duration: correct && sharedLayout ? 0.6 : 0.2, ease: 'easeInOut' }}
+            style={{ visibility: visible ? 'visible' : 'hidden' }}
+            initial={false}
+            animate={{ opacity: visible ? 1 : 0 }}
+          >
+            <TvVotingCardContent card={card} />
+          </motion.li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export function TvVotingCardContent({ card }: { card: Pick<VotingCardStateResponse, 'cardId' | 'displayNumber'> }) {
   const [asset, setAsset] = useState<CardAssetResolution | null>(null)
 
   useEffect(() => {
@@ -76,7 +110,7 @@ function TvVotingCard({ card }: { card: Pick<VotingCardStateResponse, 'cardId' |
   const currentAsset = asset?.cardId === card.cardId ? asset : null
 
   return (
-    <li className="tv-voting__card">
+    <>
       <div className="tv-voting__art">
         {currentAsset?.isAvailable && currentAsset.imageUrl ? (
           <img
@@ -88,7 +122,7 @@ function TvVotingCard({ card }: { card: Pick<VotingCardStateResponse, 'cardId' |
         ) : currentAsset ? 'Imagen no disponible' : 'Cargando imagen…'}
       </div>
       <span className="tv-voting__number">{card.displayNumber}</span>
-    </li>
+    </>
   )
 }
 

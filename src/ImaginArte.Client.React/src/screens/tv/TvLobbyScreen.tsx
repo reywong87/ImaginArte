@@ -25,6 +25,7 @@ import CeremonialWindowDecorations from '../../components/CeremonialWindowDecora
 import ProgressRoute from '../../components/progress-board/ProgressRoute'
 import TvSubmissionProgressScreen from './TvSubmissionProgressScreen'
 import TvVotingScreen from './TvVotingScreen'
+import TvCardRevealScreen from './TvCardRevealScreen'
 import TvWaitingForStorytellerScreen from './TvWaitingForStorytellerScreen'
 import './TvLobbyScreen.css'
 
@@ -39,6 +40,7 @@ interface LobbyViewState {
   isLoading: boolean
   errorMessage: string | null
   connectionStatus: RoomRealtimeStatus
+  animateReveal: boolean
 }
 
 interface TargetScoreSaveState {
@@ -70,6 +72,7 @@ function createLoadingState(roomCode: string, retryVersion: number): LobbyViewSt
     isLoading: true,
     errorMessage: null,
     connectionStatus: 'connecting',
+    animateReveal: false,
   }
 }
 
@@ -125,15 +128,29 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
       })
     }
 
-    function applyRoomSnapshot(updatedRoom: RoomStateResponse) {
+    function applyRoomSnapshot(updatedRoom: RoomStateResponse, source: 'live' | 'snapshot') {
       if (!isActive) {
         return
       }
 
-      updateCurrentState({
-        room: updatedRoom,
-        isLoading: false,
-        errorMessage: null,
+      setLobbyState((currentState) => {
+        if (currentState.roomCode !== roomCode || currentState.retryVersion !== retryVersion) {
+          return currentState
+        }
+
+        const animateReveal = source === 'snapshot'
+          ? false
+          : updatedRoom.phase === RoomPhase.Reveal
+            ? currentState.room?.phase === RoomPhase.VoteReveal
+              || (currentState.room?.phase === RoomPhase.Reveal && currentState.animateReveal)
+            : false
+        return {
+          ...currentState,
+          room: updatedRoom,
+          isLoading: false,
+          errorMessage: null,
+          animateReveal,
+        }
       })
     }
 
@@ -152,6 +169,7 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
           isLoading: false,
           errorMessage: null,
           connectionStatus: 'connecting',
+          animateReveal: false,
         })
         realtimeClient = createRoomRealtimeClient(roomCode, {
           onRoomUpdated: applyRoomSnapshot,
@@ -162,6 +180,7 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
 
             updateCurrentState({
               connectionStatus: status,
+              ...(status !== 'connected' ? { animateReveal: false } : {}),
               ...(status === 'connected' ? { errorMessage: null } : {}),
             })
           },
@@ -194,6 +213,7 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
             isLoading: false,
             errorMessage: getLobbyErrorMessage(error),
             connectionStatus: currentRoom ? 'disconnected' : 'connecting',
+            animateReveal: false,
           }
         })
       } finally {
@@ -437,6 +457,8 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
           <TvSubmissionProgressScreen room={room} />
         ) : room?.phase === RoomPhase.Voting ? (
           <TvVotingScreen room={room} />
+        ) : room?.automaticReveal && (room.phase === RoomPhase.VoteReveal || room.phase === RoomPhase.Reveal) ? (
+          <TvCardRevealScreen room={room} animateLive={visibleState.animateReveal} />
         ) : room?.phase === RoomPhase.VoteReveal ? (
           <section className="tv-lobby-screen__voting-closed" aria-label="Votación cerrada">
             <h2>Votación cerrada</h2>

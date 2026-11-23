@@ -85,6 +85,9 @@ export interface RoomStateResponse {
   minimumPlayers: number
   maximumPlayers: number
   hostPlayerId: string | null
+  automaticReveal?: boolean
+  revealAtUtc?: string
+  storytellerVotingCardId?: string
 }
 
 export interface RoomUpdatedEvent {
@@ -248,6 +251,16 @@ export function isRoomStateResponse(value: unknown): value is RoomStateResponse 
     && isInteger(value.minimumPlayers)
     && isInteger(value.maximumPlayers)
     && isNullableString(value.hostPlayerId)
+    && (value.automaticReveal === undefined || typeof value.automaticReveal === 'boolean')
+    && (value.revealAtUtc === undefined
+      || (isString(value.revealAtUtc) && Number.isFinite(Date.parse(value.revealAtUtc))))
+    && (value.storytellerVotingCardId === undefined || isString(value.storytellerVotingCardId))
+    && (value.automaticReveal !== true
+      || value.phase !== RoomPhase.VoteReveal
+      || isString(value.revealAtUtc))
+    && (value.automaticReveal !== true
+      || value.phase !== RoomPhase.Reveal
+      || isString(value.storytellerVotingCardId))
 }
 
 export function isRoomUpdatedEvent(value: unknown): value is RoomUpdatedEvent {
