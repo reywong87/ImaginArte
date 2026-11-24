@@ -80,8 +80,8 @@ function RevealPresentation({
   useEffect(() => {
     if (!animateLive || reducedMotion) return
 
-    const travel = window.setTimeout(() => setStage('travel'), 2000)
-    const finish = window.setTimeout(() => setStage('grid'), 2600)
+    const travel = window.setTimeout(() => setStage('travel'), 3300)
+    const finish = window.setTimeout(() => setStage('grid'), 3900)
     return () => {
       window.clearTimeout(travel)
       window.clearTimeout(finish)
@@ -126,7 +126,26 @@ function RevealPresentation({
             layoutId="storyteller-card"
             transition={{ duration: 0.6, ease: 'easeInOut' }}
           >
-            <TvVotingCardContent card={correct} />
+            <motion.div
+              className="tv-card-reveal__flip-scene"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.5 }}
+            >
+              <motion.div
+                className="tv-card-reveal__flip"
+                initial={{ rotateY: 0 }}
+                animate={{ rotateY: 180 }}
+                transition={{ delay: 0.5, duration: 0.8, ease: 'easeInOut' }}
+              >
+                <div className="tv-card-reveal__back" aria-hidden="true">
+                  <CeremonialWindowDecorations />
+                </div>
+                <div className="tv-card-reveal__front">
+                  <TvVotingCardContent card={correct} />
+                </div>
+              </motion.div>
+            </motion.div>
           </motion.div>
         )}
       </div>
@@ -166,7 +185,7 @@ function PlayerAvatar({ player, label }: { player: PlayerStateResponse; label?: 
   return (
     <span
       className="tv-card-reveal__avatar"
-      style={{ backgroundPosition: `${atlasCrop.column * 100 / 3}% ${atlasCrop.row * 100 / 3}%` }}
+      style={{ backgroundPosition: `${atlasCrop.column * 100 / 3 - 1.3}% ${atlasCrop.row * 100 / 3 + 2}%` }}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

@@ -82,6 +82,50 @@
   margin-left: calc(-1 * min(30svh, 20rem) / 2);
 }
 
+.tv-card-reveal__flip-scene {
+  width: 100%;
+  perspective: 1000px;
+}
+
+.tv-card-reveal__flip {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.tv-card-reveal__back,
+.tv-card-reveal__front {
+  width: 100%;
+  backface-visibility: hidden;
+}
+
+.tv-card-reveal__back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: #08263e;
+}
+
+.tv-card-reveal__back .ceremonial-window-decorations__texture {
+  inset: 0;
+}
+
+.tv-card-reveal__back .ceremonial-window-decorations__inner-frame {
+  display: none;
+}
+
+.tv-card-reveal__front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  transform: rotateY(180deg);
+}
+
 .tv-voting__card--correct .tv-voting__art {
   border: 3px solid #ffd86a;
   box-shadow: 0 0 0 2px #855315, 0 0 1rem #ffd86a;
