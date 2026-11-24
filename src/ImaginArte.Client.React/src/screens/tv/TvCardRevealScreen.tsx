@@ -11,6 +11,10 @@ interface TvCardRevealScreenProps {
   animateLive: boolean
 }
 
+const VOTE_DELAY_MS = 1000
+const BETWEEN_VOTES_MS = 500
+const LABEL_ANIMATION_MS = 400
+
 function TvCardRevealScreen({ room, animateLive }: TvCardRevealScreenProps) {
   const name = room.currentStoryteller?.name ?? 'el narrador'
 
@@ -76,6 +80,9 @@ function RevealPresentation({
     (card) => card.votingCardId === room.storytellerVotingCardId,
   )
   const visibleStage = reducedMotion ? 'grid' : stage
+  const activeCardId = orderedCards[visibleLabels - 1]?.votingCardId
+  const activeResult = room.revealedCards.find((card) => card.votingCardId === activeCardId)
+  const activeVoteCount = Math.max(1, activeResult?.votes.length ?? 0)
 
   useEffect(() => {
     if (!animateLive || reducedMotion) return
@@ -91,9 +98,10 @@ function RevealPresentation({
   useEffect(() => {
     if (!animateLive || visibleStage !== 'grid' || visibleLabels >= room.votingCards.length) return
 
-    const timer = window.setTimeout(() => setVisibleLabels((count) => count + 1), 2000)
+    const duration = VOTE_DELAY_MS + (activeVoteCount - 1) * BETWEEN_VOTES_MS + LABEL_ANIMATION_MS
+    const timer = window.setTimeout(() => setVisibleLabels((count) => count + 1), duration)
     return () => window.clearTimeout(timer)
-  }, [animateLive, visibleStage, visibleLabels, room.votingCards.length])
+  }, [animateLive, visibleStage, visibleLabels, room.votingCards.length, activeVoteCount])
 
   if (!correct) {
     return <p className="tv-card-reveal__unavailable" role="status">La carta revelada no está disponible.</p>
@@ -116,7 +124,9 @@ function RevealPresentation({
               const index = orderedCards.findIndex((item) => item.votingCardId === card.votingCardId)
               if (animateLive && index >= visibleLabels) return null
               const result = room.revealedCards.find((item) => item.votingCardId === card.votingCardId)
-              return result ? <CardResult result={result} players={room.players} /> : null
+              return result ? (
+                <CardResult result={result} players={room.players} animateLive={animateLive} reducedMotion={reducedMotion} />
+              ) : null
             } : undefined}
           />
         </div>
@@ -153,25 +163,50 @@ function RevealPresentation({
   )
 }
 
-function CardResult({ result, players }: {
+function CardResult({ result, players, animateLive, reducedMotion }: {
   result: RevealCardStateResponse
   players: PlayerStateResponse[]
+  animateLive: boolean
+  reducedMotion: boolean
 }) {
+  const [visibleVotes, setVisibleVotes] = useState(0)
+  const totalItems = Math.max(1, result.votes.length)
+  const animateScale = animateLive && !reducedMotion
   const owner = players.find((player) => player.playerId === result.ownerPlayerId)
+
+  useEffect(() => {
+    if (!animateLive || visibleVotes >= totalItems) return
+
+    const timer = window.setTimeout(
+      () => setVisibleVotes((count) => count + 1),
+      visibleVotes === 0 ? VOTE_DELAY_MS : BETWEEN_VOTES_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [animateLive, visibleVotes, totalItems])
+
+  const displayedVotes = animateLive ? visibleVotes : totalItems
+  const scaleAnimation = {
+    initial: animateScale ? { scale: 0 } : false as const,
+    animate: { scale: 1 },
+    transition: { duration: LABEL_ANIMATION_MS / 1000 },
+  }
+
   return (
     <div className="tv-card-reveal__card-result">
-      {owner && <div className="tv-card-reveal__owner-avatar"><PlayerAvatar player={owner} /></div>}
-      <span className={`tv-card-reveal__owner${result.isStorytellerCard ? ' tv-card-reveal__owner--storyteller' : ''}`}>{result.ownerName}</span>
-      {result.votes.length === 0 ? (
-        <span className="tv-card-reveal__no-votes">Sin votos</span>
+      {owner && <div className="tv-card-reveal__owner-avatar"><motion.div {...scaleAnimation}><PlayerAvatar player={owner} /></motion.div></div>}
+      <motion.span {...scaleAnimation} className={`tv-card-reveal__owner${result.isStorytellerCard ? ' tv-card-reveal__owner--storyteller' : ''}`}>{result.ownerName}</motion.span>
+      {result.votes.length === 0 ? displayedVotes > 0 && (
+        <motion.span {...scaleAnimation} className="tv-card-reveal__no-votes">Sin votos</motion.span>
       ) : (
         <div className="tv-card-reveal__voters" aria-label="Votantes">
-          {result.votes.map((vote) => {
+          {result.votes.slice(0, displayedVotes).map((vote) => {
             const voter = players.find((player) => player.playerId === vote.voterPlayerId)
-            return voter ? (
-              <PlayerAvatar key={vote.voterPlayerId} player={voter} label={`Voto de ${vote.voterName}`} />
-            ) : (
-              <span key={vote.voterPlayerId} className="tv-card-reveal__voter-fallback" role="img" aria-label={`Voto de ${vote.voterName}`}>?</span>
+            return (
+              <motion.div key={vote.voterPlayerId} {...scaleAnimation} className="tv-card-reveal__voter">
+                {voter ? <PlayerAvatar player={voter} label={`Voto de ${vote.voterName}`} /> : (
+                  <span className="tv-card-reveal__voter-fallback" role="img" aria-label={`Voto de ${vote.voterName}`}>?</span>
+                )}
+              </motion.div>
             )
           })}
         </div>

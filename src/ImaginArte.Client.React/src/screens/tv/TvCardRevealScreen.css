@@ -231,5 +231,9 @@
 
 .tv-card-reveal__voters .tv-card-reveal__avatar,
 .tv-card-reveal__voter-fallback {
+  width: 100%;
+}
+
+.tv-card-reveal__voter {
   width: min(100%, 3.2svh);
 }
