@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import CeremonialWindowDecorations from '../../components/CeremonialWindowDecorations'
-import { RoomPhase, type RoomStateResponse } from '../../models/roomState'
+import { getPlayerAvatar } from '../../models/playerAvatars'
+import { RoomPhase, type PlayerStateResponse, type RevealCardStateResponse, type RoomStateResponse } from '../../models/roomState'
 import { TvVotingCardContent, TvVotingGrid } from './TvVotingScreen'
 import './TvCardRevealScreen.css'
 
@@ -102,6 +103,10 @@ function RevealPresentation({
             showCorrect={visibleStage !== 'featured'}
             showOthers={visibleStage === 'grid'}
             sharedLayout={animateLive && !reducedMotion}
+            renderResult={visibleStage === 'grid' ? (card) => {
+              const result = room.revealedCards.find((item) => item.votingCardId === card.votingCardId)
+              return result ? <CardResult result={result} players={room.players} /> : null
+            } : undefined}
           />
         </div>
         {visibleStage === 'featured' && (
@@ -115,6 +120,46 @@ function RevealPresentation({
         )}
       </div>
     </>
+  )
+}
+
+function CardResult({ result, players }: {
+  result: RevealCardStateResponse
+  players: PlayerStateResponse[]
+}) {
+  const owner = players.find((player) => player.playerId === result.ownerPlayerId)
+  return (
+    <div className="tv-card-reveal__card-result">
+      {owner && <PlayerAvatar player={owner} />}
+      <span className="tv-card-reveal__owner">{result.ownerName}</span>
+      {result.votes.length === 0 ? (
+        <span className="tv-card-reveal__no-votes">Sin votos</span>
+      ) : (
+        <div className="tv-card-reveal__voters" aria-label="Votantes">
+          {result.votes.map((vote) => {
+            const voter = players.find((player) => player.playerId === vote.voterPlayerId)
+            return voter ? (
+              <PlayerAvatar key={vote.voterPlayerId} player={voter} label={`Voto de ${vote.voterName}`} />
+            ) : (
+              <span key={vote.voterPlayerId} className="tv-card-reveal__voter-fallback" role="img" aria-label={`Voto de ${vote.voterName}`}>?</span>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PlayerAvatar({ player, label }: { player: PlayerStateResponse; label?: string }) {
+  const { atlasCrop } = getPlayerAvatar(player.avatarId)
+  return (
+    <span
+      className="tv-card-reveal__avatar"
+      style={{ backgroundPosition: `${atlasCrop.column * 100 / 3}% ${atlasCrop.row * 100 / 3}%` }}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    />
   )
 }
 

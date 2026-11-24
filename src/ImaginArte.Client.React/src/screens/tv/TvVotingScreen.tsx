@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import CeremonialWindowDecorations from '../../components/CeremonialWindowDecorations'
 import type { RoomStateResponse, VotingCardStateResponse } from '../../models/roomState'
@@ -59,12 +60,14 @@ export function TvVotingGrid({
   showOthers = true,
   showCorrect = true,
   sharedLayout = false,
+  renderResult,
 }: {
   cards: VotingCardStateResponse[]
   correctId?: string
   showOthers?: boolean
   showCorrect?: boolean
   sharedLayout?: boolean
+  renderResult?: (card: VotingCardStateResponse) => ReactNode
 }) {
   const orderedCards = [...cards].sort((a, b) => a.displayNumber - b.displayNumber)
   return (
@@ -82,7 +85,7 @@ export function TvVotingGrid({
             initial={false}
             animate={{ opacity: visible ? 1 : 0 }}
           >
-            <TvVotingCardContent card={card} />
+            <TvVotingCardContent card={card} result={renderResult?.(card)} />
           </motion.li>
         )
       })}
@@ -90,7 +93,10 @@ export function TvVotingGrid({
   )
 }
 
-export function TvVotingCardContent({ card }: { card: Pick<VotingCardStateResponse, 'cardId' | 'displayNumber'> }) {
+export function TvVotingCardContent({ card, result }: {
+  card: Pick<VotingCardStateResponse, 'cardId' | 'displayNumber'>
+  result?: ReactNode
+}) {
   const [asset, setAsset] = useState<CardAssetResolution | null>(null)
 
   useEffect(() => {
@@ -121,7 +127,12 @@ export function TvVotingCardContent({ card }: { card: Pick<VotingCardStateRespon
           />
         ) : currentAsset ? 'Imagen no disponible' : 'Cargando imagen…'}
       </div>
-      <span className="tv-voting__number">{card.displayNumber}</span>
+      {result ? (
+        <>
+          <span className="tv-card-reveal__sr-only">Carta {card.displayNumber}</span>
+          {result}
+        </>
+      ) : <span className="tv-voting__number">{card.displayNumber}</span>}
     </>
   )
 }

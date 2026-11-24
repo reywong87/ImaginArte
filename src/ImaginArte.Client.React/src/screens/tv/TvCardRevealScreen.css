@@ -91,3 +91,58 @@
   padding: 1rem;
   background: #08263e;
 }
+
+.tv-card-reveal__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tv-card-reveal__card-result {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.tv-card-reveal__avatar,
+.tv-card-reveal__voter-fallback {
+  display: block;
+  box-sizing: border-box;
+  width: min(2.4svh, 1.6rem);
+  aspect-ratio: 1;
+  border: 1px solid #dba83e;
+  border-radius: 50%;
+  background-color: #08263e;
+  background-image: url('../../assets/player-avatars-atlas.png');
+  background-size: 400% 400%;
+}
+
+.tv-card-reveal__voter-fallback {
+  background-image: none;
+}
+
+.tv-card-reveal__owner,
+.tv-card-reveal__no-votes {
+  max-width: 100%;
+  font-size: clamp(0.65rem, 1.1vh, 0.9rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.tv-card-reveal__voters {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0.1rem 0;
+}
+
+.tv-card-reveal__voters .tv-card-reveal__avatar,
+.tv-card-reveal__voter-fallback {
+  width: min(100%, 2.2svh);
+}
