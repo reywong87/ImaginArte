@@ -70,6 +70,8 @@ function RevealPresentation({
   const [stage, setStage] = useState<'featured' | 'travel' | 'grid'>(() =>
     animateLive && !reducedMotion ? 'featured' : 'grid',
   )
+  const [visibleLabels, setVisibleLabels] = useState(1)
+  const orderedCards = [...room.votingCards].sort((a, b) => a.displayNumber - b.displayNumber)
   const correct = room.votingCards.find(
     (card) => card.votingCardId === room.storytellerVotingCardId,
   )
@@ -85,6 +87,13 @@ function RevealPresentation({
       window.clearTimeout(finish)
     }
   }, [animateLive, reducedMotion])
+
+  useEffect(() => {
+    if (!animateLive || visibleStage !== 'grid' || visibleLabels >= room.votingCards.length) return
+
+    const timer = window.setTimeout(() => setVisibleLabels((count) => count + 1), 2000)
+    return () => window.clearTimeout(timer)
+  }, [animateLive, visibleStage, visibleLabels, room.votingCards.length])
 
   if (!correct) {
     return <p className="tv-card-reveal__unavailable" role="status">La carta revelada no está disponible.</p>
@@ -104,6 +113,8 @@ function RevealPresentation({
             showOthers={visibleStage === 'grid'}
             sharedLayout={animateLive && !reducedMotion}
             renderResult={visibleStage === 'grid' ? (card) => {
+              const index = orderedCards.findIndex((item) => item.votingCardId === card.votingCardId)
+              if (animateLive && index >= visibleLabels) return null
               const result = room.revealedCards.find((item) => item.votingCardId === card.votingCardId)
               return result ? <CardResult result={result} players={room.players} /> : null
             } : undefined}
@@ -130,8 +141,8 @@ function CardResult({ result, players }: {
   const owner = players.find((player) => player.playerId === result.ownerPlayerId)
   return (
     <div className="tv-card-reveal__card-result">
-      {owner && <PlayerAvatar player={owner} />}
-      <span className="tv-card-reveal__owner">{result.ownerName}</span>
+      {owner && <div className="tv-card-reveal__owner-avatar"><PlayerAvatar player={owner} /></div>}
+      <span className={`tv-card-reveal__owner${result.isStorytellerCard ? ' tv-card-reveal__owner--storyteller' : ''}`}>{result.ownerName}</span>
       {result.votes.length === 0 ? (
         <span className="tv-card-reveal__no-votes">Sin votos</span>
       ) : (

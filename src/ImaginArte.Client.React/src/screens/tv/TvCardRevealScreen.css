@@ -78,8 +78,8 @@
   position: absolute;
   top: 0;
   left: 50%;
-  width: min(22svh, 15rem);
-  transform: translateX(-50%);
+  width: min(30svh, 20rem);
+  margin-left: calc(-1 * min(30svh, 20rem) / 2);
 }
 
 .tv-voting__card--correct .tv-voting__art {
@@ -109,11 +109,32 @@
   gap: 0.1rem;
 }
 
+.tv-card-reveal .tv-voting__cards > .tv-voting__card {
+  position: relative;
+}
+
+.tv-card-reveal .tv-voting__cards {
+  --card-width: min(13svh, 9rem);
+  margin-inline: auto;
+  row-gap: 3svh;
+}
+
+.tv-card-reveal .tv-voting__cards--single-row {
+  --card-width: min(22svh, 15rem);
+}
+
+.tv-card-reveal__owner-avatar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -35%);
+}
+
 .tv-card-reveal__avatar,
 .tv-card-reveal__voter-fallback {
   display: block;
   box-sizing: border-box;
-  width: min(2.4svh, 1.6rem);
+  width: min(4svh, 2.7rem);
   aspect-ratio: 1;
   border: 1px solid #dba83e;
   border-radius: 50%;
@@ -134,6 +155,28 @@
   overflow-wrap: anywhere;
 }
 
+.tv-card-reveal__owner {
+  box-sizing: border-box;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid #dba83e;
+  border-radius: 0.4rem;
+  background: #08263e;
+  font-weight: 700;
+}
+
+.tv-card-reveal__owner--storyteller {
+  background: #e5b34a;
+  color: #08263e;
+}
+
+.tv-card-reveal__no-votes {
+  color: #fff;
+  font-size: clamp(0.8rem, 1.4vh, 1rem);
+  font-weight: 700;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #08263e;
+}
+
 .tv-card-reveal__voters {
   display: grid;
   width: 100%;
@@ -144,5 +187,5 @@
 
 .tv-card-reveal__voters .tv-card-reveal__avatar,
 .tv-card-reveal__voter-fallback {
-  width: min(100%, 2.2svh);
+  width: min(100%, 3.2svh);
 }
