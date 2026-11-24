@@ -1,16 +1,59 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ImaginArte.Application.Rooms;
 using ImaginArte.Contracts.Rooms;
 using ImaginArte.Domain;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ImaginArte.Server.Tests;
 
 public sealed class RoomEndpointTests
 {
+    [Fact]
+    public async Task AutomaticReveal_PublicSnapshotShowsResultsOnlyAfterReveal_PrivateSnapshotNeverDoes()
+    {
+        using var application = CreateApplication();
+        using var client = application.CreateClient();
+        var repository = application.Services.GetRequiredService<IRoomRepository>();
+        var room = Room.Create(new RoomCode("AUTO18"), automaticReveal: true);
+        var alice = PlayerId.New();
+        var bob = PlayerId.New();
+        var carla = PlayerId.New();
+        room.Join(alice, "Alice", AvatarId.Fox);
+        room.Join(bob, "Bob", AvatarId.Owl);
+        room.Join(carla, "Carla", AvatarId.Deer);
+        room.StartGame();
+        room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
+        room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
+        room.SubmitGuessCard(carla, room.GetHandFor(carla).First().Id);
+        var correct = room.VotingCardOwnerships.Single(card => card.IsStorytellerCard).VotingCardId;
+        room.CastVote(bob, correct, DateTimeOffset.UtcNow.AddSeconds(-10));
+        room.CastVote(carla, correct, DateTimeOffset.UtcNow.AddSeconds(-10));
+        await repository.AddAsync(room);
+
+        var countdown = await client.GetFromJsonAsync<RoomStateResponse>("/rooms/AUTO18");
+        Assert.NotNull(countdown);
+        Assert.Equal(RoomPhase.VoteReveal, countdown.Phase);
+        Assert.Empty(countdown.RevealedCards);
+        Assert.All(countdown.VotingCards, card => Assert.Empty(card.Votes));
+
+        await application.Services.GetRequiredService<PendingRevealRunner>().RunOnceAsync();
+        var publicRoom = await client.GetFromJsonAsync<RoomStateResponse>("/rooms/AUTO18");
+        var privateState = await client.GetFromJsonAsync<GetPlayerPrivateStateResponse>($"/rooms/AUTO18/players/{bob.Value}");
+        Assert.NotNull(publicRoom);
+        Assert.NotNull(privateState);
+        Assert.Equal(RoomPhase.Reveal, publicRoom.Phase);
+        var revealed = Assert.Single(publicRoom.RevealedCards, card => card.VotingCardId == correct.Value);
+        Assert.Equal(alice.Value, revealed.OwnerPlayerId);
+        Assert.Equal(new[] { bob.Value, carla.Value }.Order(), revealed.Votes.Select(vote => vote.VoterPlayerId).Order());
+        Assert.Empty(privateState.Room.RevealedCards);
+        Assert.All(privateState.Room.VotingCards, card => Assert.Empty(card.Votes));
+    }
+
     [Fact]
     public async Task PostRooms_CreatesRoomAndNormalizesRoomCode()
     {

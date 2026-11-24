@@ -11,7 +11,7 @@ internal static class RoomHttpMappings
         ArgumentNullException.ThrowIfNull(presenceTracker);
 
         return new GetPlayerPrivateStateResponse(
-            result.Room.ToHttpResponse(presenceTracker),
+            result.Room.ToHttpResponse(presenceTracker, privateProjection: true),
             new PlayerPrivateStateResponse(
                 result.Player.PlayerId,
                 result.Player.Name,
@@ -26,7 +26,8 @@ internal static class RoomHttpMappings
 
     public static RoomStateResponse ToHttpResponse(
         this RoomState room,
-        RoomPresenceTracker presenceTracker)
+        RoomPresenceTracker presenceTracker,
+        bool privateProjection = false)
     {
         ArgumentNullException.ThrowIfNull(presenceTracker);
 
@@ -39,6 +40,8 @@ internal static class RoomHttpMappings
         var automaticCeremony = room.AutomaticReveal
             && room.Phase is GamePhase.VoteReveal or GamePhase.Reveal;
         var exposeIndividualVotes = room.Phase is not GamePhase.Voting && !automaticCeremony;
+        var exposeRevealedCards = !automaticCeremony
+            || (room.Phase == GamePhase.Reveal && !privateProjection);
         var votingCards = room.AutomaticReveal && room.Phase == GamePhase.Reveal
             ? room.RevealedCards.Select(card => new VotingCardState(
                 card.VotingCardId, card.CardId, card.DisplayNumber, []))
@@ -73,7 +76,7 @@ internal static class RoomHttpMappings
                             .ToArray()
                         : Array.Empty<VotingCardVoteStateResponse>()))
                 .ToArray(),
-            (automaticCeremony ? [] : room.RevealedCards)
+            (exposeRevealedCards ? room.RevealedCards : [])
                 .Select(card => new RevealCardStateResponse(
                     card.VotingCardId,
                     card.CardId,

@@ -93,16 +93,17 @@ public sealed class RoomHub : Hub
                 playerId,
                 Context.ConnectionId);
             var state = result.ToHttpResponse(_presenceTracker);
+            var publicRoom = result.Room.ToHttpResponse(_presenceTracker);
 
             if (becameConnected)
             {
-                await _realtimePublisher.PublishRoomUpdatedAsync(state.Room, cancellation.Token);
+                await _realtimePublisher.PublishRoomUpdatedAsync(publicRoom, cancellation.Token);
             }
             else
             {
                 await Clients.Caller.SendAsync(
                     RoomRealtimeEventNames.RoomUpdated,
-                    new RoomUpdatedEvent(state.Room),
+                    new RoomUpdatedEvent(publicRoom),
                     cancellation.Token);
             }
 

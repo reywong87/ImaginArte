@@ -18,7 +18,7 @@ namespace ImaginArte.Server.Tests;
 public sealed class RoomHubTests
 {
     [Fact]
-    public async Task AutomaticReveal_PublicHttpAndSignalRKeepVotesAndOwnersPrivate()
+    public async Task AutomaticReveal_PublicResultsAppearOnlyAfterReveal_AndPrivateSnapshotsStayAnonymous()
     {
         using var application = CreateApplication();
         using var client = application.CreateClient();
@@ -37,12 +37,15 @@ public sealed class RoomHubTests
         var correct = room.VotingCardOwnerships.Single(card => card.IsStorytellerCard).VotingCardId;
         room.CastVote(bob, correct);
         await rooms.AddAsync(room);
+        var votingHttp = await client.GetFromJsonAsync<JsonElement>("/rooms/AUTO12");
+        AssertAnonymous(votingHttp);
+        Assert.Equal((int)RoomPhase.Voting, votingHttp.GetProperty("phase").GetInt32());
 
         await using var connection = CreateHubConnection(application);
         var initial = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
         await connection.StartAsync();
         await SubscribeToRoomAsync(connection, "AUTO12");
-        await initial.WaitAsync(TimeSpan.FromSeconds(5));
+        AssertAnonymous((await initial.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("room"));
         var countdownUpdate = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
         var voteResponse = await client.PostAsJsonAsync(
             "/rooms/AUTO12/votes", new CastVoteRequest(carla.Value, correct.Value));
@@ -66,6 +69,30 @@ public sealed class RoomHubTests
         var revealHttp = await client.GetFromJsonAsync<JsonElement>("/rooms/AUTO12");
         AssertAutomaticPublicState(revealEvent, revealed: true, correct.Value);
         AssertAutomaticPublicState(revealHttp, revealed: true, correct.Value);
+        var results = revealHttp.GetProperty("revealedCards").EnumerateArray().ToArray();
+        Assert.Equal(3, results.Length);
+        var storyteller = results.Single(card => card.GetProperty("votingCardId").GetString() == correct.Value);
+        Assert.Equal(alice.Value, storyteller.GetProperty("ownerPlayerId").GetGuid());
+        Assert.Equal("Alice", storyteller.GetProperty("ownerName").GetString());
+        Assert.Equal(
+            new[] { bob.Value, carla.Value }.Order(),
+            storyteller.GetProperty("votes").EnumerateArray().Select(vote => vote.GetProperty("voterPlayerId").GetGuid()).Order());
+        Assert.Equal(
+            new[] { "Bob", "Carla" },
+            storyteller.GetProperty("votes").EnumerateArray().Select(vote => vote.GetProperty("voterName").GetString()).Order());
+        Assert.Equal(
+            room.VotingCardOwnerships.OrderBy(card => card.VotingCardId.Value).Select(card => (card.VotingCardId.Value, card.OwnerPlayerId.Value)),
+            results.OrderBy(card => card.GetProperty("votingCardId").GetString())
+                .Select(card => (card.GetProperty("votingCardId").GetString()!, card.GetProperty("ownerPlayerId").GetGuid())));
+        var privateHttp = await client.GetFromJsonAsync<JsonElement>($"/rooms/AUTO12/players/{bob.Value}");
+        AssertAnonymous(privateHttp.GetProperty("room"));
+        await using var playerConnection = CreateHubConnection(application);
+        var privateUpdate = WaitForEvent<JsonElement>(playerConnection, RoomRealtimeEventNames.PlayerStateUpdated);
+        var publicUpdate = WaitForEvent<JsonElement>(playerConnection, RoomRealtimeEventNames.RoomUpdated);
+        await playerConnection.StartAsync();
+        await SubscribeAsPlayerAsync(playerConnection, "AUTO12", bob.Value);
+        AssertAnonymous((await privateUpdate.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("state").GetProperty("room"));
+        AssertAutomaticPublicState((await publicUpdate.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("room"), revealed: true, correct.Value);
         Assert.Equal(
             countdownHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()),
             revealHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()));
@@ -83,9 +110,20 @@ public sealed class RoomHubTests
 
         Assert.Equal(!revealed, room.TryGetProperty("revealAtUtc", out _));
         Assert.Equal(3, room.GetProperty("votingCards").GetArrayLength());
-        Assert.Empty(room.GetProperty("revealedCards").EnumerateArray());
         Assert.All(room.GetProperty("votingCards").EnumerateArray(), card =>
             Assert.Empty(card.GetProperty("votes").EnumerateArray()));
+        if (revealed)
+        {
+            Assert.Equal(3, room.GetProperty("revealedCards").GetArrayLength());
+            return;
+        }
+
+        AssertAnonymous(room);
+    }
+
+    private static void AssertAnonymous(JsonElement room)
+    {
+        Assert.Empty(room.GetProperty("revealedCards").EnumerateArray());
         var json = room.GetRawText();
         Assert.DoesNotContain("voterPlayerId", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("voterName", json, StringComparison.OrdinalIgnoreCase);
