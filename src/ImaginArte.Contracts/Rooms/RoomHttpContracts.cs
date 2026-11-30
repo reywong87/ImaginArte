@@ -107,7 +107,14 @@ public sealed record RoundScoreStateResponse(
 public sealed record ScoreboardEntryStateResponse(
     Guid PlayerId,
     string PlayerName,
-    int TotalPoints);
+    int TotalPoints)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PreviousTotalPoints { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? JoinOrder { get; init; }
+}
 
 public sealed record WinningPlayerStateResponse(
     Guid PlayerId,

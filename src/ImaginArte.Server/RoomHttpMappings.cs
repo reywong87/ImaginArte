@@ -39,9 +39,18 @@ internal static class RoomHttpMappings
             .ToArray();
         var automaticCeremony = room.AutomaticReveal
             && room.Phase is GamePhase.VoteReveal or GamePhase.Reveal;
-        var exposeIndividualVotes = room.Phase is not GamePhase.Voting && !automaticCeremony;
-        var exposeRevealedCards = !automaticCeremony
-            || (room.Phase == GamePhase.Reveal && !privateProjection);
+        var exposeIndividualVotes = room.Phase is not GamePhase.Voting && !automaticCeremony
+            && !(room.AutomaticReveal && privateProjection);
+        var exposeRevealedCards = room.AutomaticReveal
+            ? !privateProjection && room.Phase is GamePhase.Reveal or GamePhase.Scoring
+                or GamePhase.RoundComplete or GamePhase.GameComplete
+            : !automaticCeremony;
+        var includeScoreboardPresentation = room.AutomaticReveal && !privateProjection
+            && room.RoundScores.Count > 0;
+        var roundScoresByPlayer = room.RoundScores.ToDictionary(score => score.PlayerId);
+        var joinOrderByPlayer = players
+            .Select((player, index) => (player.PlayerId, Index: index))
+            .ToDictionary(player => player.PlayerId, player => player.Index);
         var votingCards = room.AutomaticReveal && room.Phase == GamePhase.Reveal
             ? room.RevealedCards.Select(card => new VotingCardState(
                 card.VotingCardId, card.CardId, card.DisplayNumber, []))
@@ -100,7 +109,13 @@ internal static class RoomHttpMappings
                 .Select(score => new ScoreboardEntryStateResponse(
                     score.PlayerId,
                     score.PlayerName,
-                    score.TotalPoints))
+                    score.TotalPoints)
+                {
+                    PreviousTotalPoints = includeScoreboardPresentation
+                        ? score.TotalPoints - roundScoresByPlayer[score.PlayerId].PointsAwarded
+                        : null,
+                    JoinOrder = includeScoreboardPresentation ? joinOrderByPlayer[score.PlayerId] : null
+                })
                 .ToArray(),
             room.Winners
                 .Select(winner => new WinningPlayerStateResponse(

@@ -23,13 +23,21 @@ public sealed class RoomHubTests
         using var application = CreateApplication();
         using var client = application.CreateClient();
         var rooms = application.Services.GetRequiredService<IRoomRepository>();
-        var room = Room.Create(new RoomCode("AUTO12"), automaticReveal: true);
+        var room = Room.Create(new RoomCode("AUTO12"), targetScore: 5, automaticReveal: true);
         var alice = PlayerId.New();
         var bob = PlayerId.New();
         var carla = PlayerId.New();
         room.Join(alice, "Alice", AvatarId.Fox);
         room.Join(bob, "Bob", AvatarId.Owl);
         room.Join(carla, "Carla", AvatarId.Deer);
+        var snapshot = room.ToSnapshot();
+        room = Room.Restore(snapshot with
+        {
+            Scoreboard = snapshot.Scoreboard.Select(score => score with
+            {
+                TotalPoints = score.PlayerId == alice ? 4 : 3
+            }).ToArray()
+        });
         room.StartGame();
         room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
         room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
@@ -96,6 +104,41 @@ public sealed class RoomHubTests
         Assert.Equal(
             countdownHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()),
             revealHttp.GetProperty("votingCards").EnumerateArray().Select(card => card.GetProperty("votingCardId").GetString()));
+
+        var scoreUpdate = WaitForEvent<JsonElement>(connection, RoomRealtimeEventNames.RoomUpdated);
+        var scoreRunner = new PendingRevealRunner(
+            application.Services.GetRequiredService<IPendingRevealRepository>(),
+            new FixedTimeProvider(room.ScoreAtUtc!.Value),
+            application.Services.GetRequiredService<RoomRealtimePublisher>(),
+            application.Services.GetRequiredService<RoomPresenceTracker>());
+        Assert.Equal(1, await scoreRunner.RunOnceAsync());
+        var scoredEvent = (await scoreUpdate.WaitAsync(TimeSpan.FromSeconds(5))).GetProperty("room");
+        var scoredHttp = await client.GetFromJsonAsync<JsonElement>("/rooms/AUTO12");
+        foreach (var scored in new[] { scoredEvent, scoredHttp })
+        {
+            Assert.Equal((int)RoomPhase.GameComplete, scored.GetProperty("phase").GetInt32());
+            var scoreboard = scored.GetProperty("scoreboard").EnumerateArray().ToArray();
+            var roundScores = scored.GetProperty("roundScores").EnumerateArray().ToArray();
+            Assert.Equal(3, scoreboard.Length);
+            for (var index = 0; index < scoreboard.Length; index++)
+            {
+                var entry = scoreboard[index];
+                var round = roundScores.Single(score =>
+                    score.GetProperty("playerId").GetGuid() == entry.GetProperty("playerId").GetGuid());
+                Assert.Equal(index, entry.GetProperty("joinOrder").GetInt32());
+                var previous = entry.GetProperty("previousTotalPoints").GetInt32();
+                Assert.Equal(index == 0 ? 4 : 3, previous);
+                Assert.Equal(previous + round.GetProperty("pointsAwarded").GetInt32(), entry.GetProperty("totalPoints").GetInt32());
+            }
+        }
+
+        var scoredPrivate = await client.GetFromJsonAsync<JsonElement>($"/rooms/AUTO12/players/{bob.Value}");
+        AssertAnonymous(scoredPrivate.GetProperty("room"));
+        Assert.All(scoredPrivate.GetProperty("room").GetProperty("scoreboard").EnumerateArray(), entry =>
+        {
+            Assert.False(entry.TryGetProperty("previousTotalPoints", out _));
+            Assert.False(entry.TryGetProperty("joinOrder", out _));
+        });
     }
 
     private static void AssertAutomaticPublicState(JsonElement room, bool revealed, string correct)

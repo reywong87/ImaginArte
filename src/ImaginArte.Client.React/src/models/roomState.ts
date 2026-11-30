@@ -58,6 +58,8 @@ export interface ScoreboardEntryStateResponse {
   playerId: string
   playerName: string
   totalPoints: number
+  previousTotalPoints?: number
+  joinOrder?: number
 }
 
 export interface WinningPlayerStateResponse {
@@ -212,6 +214,8 @@ function isScoreboardEntryStateResponse(
     && isString(value.playerId)
     && isString(value.playerName)
     && isInteger(value.totalPoints)
+    && (value.previousTotalPoints === undefined || isInteger(value.previousTotalPoints))
+    && (value.joinOrder === undefined || (isInteger(value.joinOrder) && value.joinOrder >= 0))
 }
 
 function isWinningPlayerStateResponse(
