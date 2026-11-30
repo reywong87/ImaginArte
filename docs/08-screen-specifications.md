@@ -178,10 +178,10 @@ Show **“Pista no disponible”** if the clue is absent. Let the panel grow to 
 ### Acceptance Criteria
 At TV viewing distance, the clue, stable card numbers, and aggregate count are readable without revealing private information. The last view stays visible during disconnection; after recovery, the public snapshot determines whether the TV shows voting, the automatic reveal state, or the legacy fallback.
 
-## 5. Card Reveal And Legacy Round Points
+## 5. Card Reveal And Round Scoreboard
 
 ### Purpose
-In automatic React rooms, announce and reveal the storyteller card, then present each card's owner and voters without revealing scores. Legacy rooms retain their manual voter-to-card and round-points flow.
+In automatic React rooms, announce and reveal the storyteller card, present each card's owner and voters, and then display the server-resolved round scoreboard. Legacy rooms retain their manual voter-to-card and round-points flow.
 
 ### User And Surface
 All players view TV; no guesser can act on or change a locked vote. In an automatic React room, no TV action triggers or advances the reveal. In a legacy room, the host uses the existing clearly labelled TV action to reveal the storyteller card after votes are locked.
@@ -190,6 +190,8 @@ All players view TV; no guesser can act on or change a locked vote. In an automa
 **Automatic React:** keep the clue, peripheral route with stationary tokens, and connection indicator visible. When the server enters `VoteReveal`, show **“La carta de [nombre] es…”** alone for one second, then `3`, `2`, and `1` below it for one second each. Until the server confirms `Reveal`, do not identify the storyteller card; if confirmation is delayed, keep the announcement without a number. Once confirmed, fade in the centered large card back, using the dark botanical panel texture and corner leaves without a gold border, then flip it 180 degrees to reveal the front. After two seconds, move and reduce it over 600 ms to its numbered position. Only when it arrives do the other cards appear together with a brief fade.
 
 Keep the voting grid's ascending order and highlight the correct card. Show **“La carta de [nombre] es la [número]”** throughout `Reveal`. In live presentation, begin with card 1: scale in its owner's avatar centered over the top edge and its name below the illustration, replacing the visible number. The name has a dark label, or a gold label for the storyteller. After one second, scale in each voter's avatar below the owner one at a time, at half-second intervals; if there are no votes, reveal **“Sin votos”** instead. When that card's sequence finishes, start the next card. Previously revealed information remains visible. Voter names are accessible but not visibly printed. Keep voters within the card width in at most two rows of four, without covering the illustration or adjacent cards. Retain the card number as accessible identification.
+
+After the final vote or **“Sin votos”** appears, keep the complete grid visible for at least ten seconds and until the server confirms scoring. Replace the cards with a centered **Marcador** window in the same central area. The window shows each player's public avatar and name, round points, and confirmed total under **Jugador · Ronda · Total**.
 
 **Legacy:** before the narrator card is revealed, show the clue, card set, and each guesser's name next to the card they voted for, without marking the narrator card. After the explicit reveal and subsequent score resolution, the legacy flow may show the narrator-card label, public vote distribution, round-point changes, total scoreboard, and neutral result summary.
 
@@ -204,14 +206,16 @@ For automatic rooms, public HTTP and SignalR data must not contain individual vo
 **Legacy:** in the first reveal state, the host selects **Reveal storyteller card**. The server rejects it until all votes are locked. After card reveal and score resolution, the host selects **Show board progress**; no automatic advance.
 
 ### States And Transitions
-**Automatic React:** the last valid vote closes voting and the server fixes a deadline four seconds later. The countdown uses that deadline, but only the server transitions the room to `Reveal`, including when no TV is connected. The TV remains in the final card grid while the room remains in `Reveal`; it does not automatically score or advance.
+**Automatic React:** the last valid vote closes voting and the server fixes a deadline four seconds later. The countdown uses that deadline, but only the server transitions the room to `Reveal`, including when no TV is connected. The server also persists and executes the automatic scoring deadline independently of the TV. The TV waits both for the server's scored state and for ten seconds of local reading after the last label before replacing the grid; it does not calculate scores or advance the round.
 
-On late entry, reload, or reconnection, fetch a fresh public snapshot rather than replaying events. During the countdown, show the current point in time; if already in `Reveal`, show the complete final grid with every owner and voter immediately, without replaying the card flip or labels. With reduced motion, preserve the announcement and countdown, switch directly to the grid after server confirmation, and keep the live per-card order and timing without scaling the labels. Cancel presentation timers when leaving the view.
+In a live scoreboard, start with each player's pre-round total and a blank **Ronda** column. Sort by visible total descending, breaking every tie, including zero, by original room join order. Fix the presentation turns to that initial top-to-bottom player order: later row moves do not change the remaining turns. For each player, display `+N` (including `+0`), wait one second, update their total, keep it visible for 500 ms, then reorder if needed. When the order changes, animate the rows for 400 ms before the next player; otherwise proceed immediately after the 500 ms pause. Keep points already displayed visible and leave the final scoreboard on screen.
+
+On late entry, reload, or reconnection, fetch a fresh public snapshot rather than replaying events. During the countdown, show the current point in time; if already in `Reveal`, show the complete final grid with every owner and voter immediately, without replaying the card flip or labels. If the round is already scored, including `GameComplete`, show the final points, totals, and ranking immediately without replaying the scoreboard. With reduced motion, preserve the announcement and countdown, switch directly to the grid after server confirmation, and keep the live per-card order and timing without scaling the labels. Preserve the scoreboard's values, turn order, and timing but apply row changes without animated displacement. Cancel presentation timers when leaving the view or recovering a new snapshot.
 
 **Legacy:** the vote-reveal state shows the voter-to-card mapping while withholding the storyteller-card marker. The explicit reveal action transitions to the card-revealed state; score information appears only after that transition and score resolution. Result-ready waits for the host. Transition to **Board progress after scoring**, or to **End of game and tie** when the resolved phase says the game has ended.
 
 ### Visual Composition
-Keep cards in the central wide safe area and board tokens frozen. For automatic React, retain the centered voting grid, clue, and connection indicator; use owner and voter avatars as described above, but omit the reference's scoreboard and visible voter names. For legacy results, labels and connectors for narrator and vote relationships sit outside illustrations; scores occupy the lower safe band.
+Keep cards in the central wide safe area and board tokens frozen, including throughout the final scoreboard and after recovery. For automatic React, retain the centered voting grid, clue, and connection indicator during reveal; use owner and voter avatars as described above, but omit visible voter names. After scoring, replace the grid with the centered scoreboard rather than placing it beside the cards as in the reference; do not cover the route or connection indicator. For legacy results, labels and connectors for narrator and vote relationships sit outside illustrations; scores occupy the lower safe band.
 
 ### Accessibility
 Identify the storyteller card with text as well as an outline, never color alone. Preserve each card number for assistive technology and give each voter avatar an accessible name. If its illustration is missing or fails, keep the card's space and number, show **“Imagen no disponible”**, and preserve the textual identification without exposing a technical ID. Check the announcement, large card, and grid at 1920 × 1080 and 1280 × 720, including seven votes on one card in rows of four and three, without clipping or overlap with the route or connection indicator. In the legacy flow, vote counts and points use text plus connectors or position. Respect reduced-motion preferences as described above.
@@ -222,11 +226,15 @@ Identify the storyteller card with text as well as an outline, never color alone
 ### Acceptance Criteria
 **Automatic React:** only the server's phase change starts the countdown; the server confirms the card reveal after its deadline. The live presentation, recovery, and reduced-motion behavior follow the transitions above. Individual votes and owners are not delivered publicly before `Reveal` or in private mobile responses and updates. After `Reveal`, the public TV result identifies the correct owners and voters; no points, scoreboard, or advance controls appear on this screen.
 
+After the complete grid has remained visible for ten seconds and the server confirms scoring, the centered scoreboard presents the initial ranking, each score and total in the specified order and timing, and the final ranking. Recovering a scored round shows that final ranking directly. No route token moves and no next-round control appears.
+
 **Legacy:** before all votes are locked, no individual vote or voter identity is public. After the lock, the vote-reveal state shows the voter-to-card mapping without marking the narrator card. Only the explicit **Reveal storyteller card** action marks that card; scoring remains unavailable until then.
 
 No token moves during either flow's reveal.
 
 ## 6. Board Progress After Scoring
+
+This board-progress flow is not part of SPEC 19's automatic React scoreboard; its movement, controls, and round advance belong to a future implementation.
 
 ### Purpose
 Make the resolved score changes a shared board moment before the next round.
