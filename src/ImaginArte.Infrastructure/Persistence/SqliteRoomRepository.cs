@@ -88,6 +88,50 @@ public sealed class SqliteRoomRepository : IRoomRepository, IRoomCleanupReposito
         return revealed;
     }
 
+    public async Task<IReadOnlyCollection<Room>> ScoreDueAsync(
+        DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var candidates = new List<(string Serialized, Room Room)>();
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT SerializedRoom FROM Rooms;";
+            await using var reader = await query.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var serialized = reader.GetString(0);
+                var room = RoomJsonSerializer.Deserialize(serialized);
+                if (room is { AutomaticReveal: true, Phase: GamePhase.Reveal, ScoreAtUtc: { } deadline }
+                    && deadline <= now)
+                {
+                    candidates.Add((serialized, room));
+                }
+            }
+        }
+
+        var scored = new List<Room>();
+        foreach (var (serialized, room) in candidates)
+        {
+            room.ScoreRound();
+            await using var update = connection.CreateCommand();
+            update.CommandText = """
+                UPDATE Rooms SET SerializedRoom = $newRoom, UpdatedAtUtc = $updatedAtUtc
+                WHERE RoomCode = $roomCode AND SerializedRoom = $originalRoom;
+                """;
+            update.Parameters.AddWithValue("$newRoom", RoomJsonSerializer.Serialize(room));
+            update.Parameters.AddWithValue("$updatedAtUtc", now.ToString("O"));
+            update.Parameters.AddWithValue("$roomCode", room.Code.Value);
+            update.Parameters.AddWithValue("$originalRoom", serialized);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) == 1)
+            {
+                scored.Add(room);
+            }
+        }
+
+        return scored;
+    }
+
     public async Task AddAsync(
         Room room,
         CancellationToken cancellationToken = default)

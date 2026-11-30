@@ -84,7 +84,8 @@ internal static class RoomJsonSerializer
                     score.PointsAwarded))
                 .ToArray(),
             snapshot.AutomaticReveal,
-            snapshot.RevealAtUtc);
+            snapshot.RevealAtUtc,
+            snapshot.ScoreAtUtc);
     }
 
     private static RoomSnapshot ToSnapshot(RoomDocument document)
@@ -137,7 +138,8 @@ internal static class RoomJsonSerializer
                     score.PointsAwarded))
                 .ToArray(),
             document.AutomaticReveal,
-            document.RevealAtUtc);
+            document.RevealAtUtc,
+            document.ScoreAtUtc);
     }
 
     private sealed record RoomDocument(
@@ -157,7 +159,8 @@ internal static class RoomJsonSerializer
         PlayerScoreDocument[] Scoreboard,
         PlayerRoundScoreDocument[] RoundScores,
         bool AutomaticReveal = false,
-        DateTimeOffset? RevealAtUtc = null);
+        DateTimeOffset? RevealAtUtc = null,
+        DateTimeOffset? ScoreAtUtc = null);
 
     private sealed record PlayerDocument(
         Guid PlayerId,

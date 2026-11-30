@@ -203,6 +203,21 @@ public sealed class SqliteRoomRepositoryTests
         Assert.NotNull(saved);
         Assert.Equal(GamePhase.Reveal, saved.Phase);
         Assert.Empty(saved.RoundScores);
+        var scoreAt = Assert.IsType<DateTimeOffset>(saved.ScoreAtUtc);
+        Assert.Equal(closedAt.AddSeconds(4).AddMilliseconds(3900 + 4700 + 10000), scoreAt);
+        var afterRestart = database.CreateRepository();
+        Assert.Empty(await afterRestart.ScoreDueAsync(scoreAt.AddTicks(-1)));
+        var scored = await Task.WhenAll(
+            afterRestart.ScoreDueAsync(scoreAt),
+            database.CreateRepository().ScoreDueAsync(scoreAt));
+        Assert.Single(scored.SelectMany(result => result));
+        Assert.Empty(await afterRestart.ScoreDueAsync(scoreAt.AddSeconds(1)));
+        var final = await database.CreateRepository().GetByCodeAsync(room.Code);
+        Assert.NotNull(final);
+        Assert.Equal(GamePhase.Scoring, final.Phase);
+        Assert.Null(final.ScoreAtUtc);
+        Assert.Equal(3, final.RoundScores.Count);
+        Assert.Equal(4, final.Scoreboard.Sum(score => score.TotalPoints));
     }
 
     [Fact]

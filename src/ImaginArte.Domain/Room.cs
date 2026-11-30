@@ -41,6 +41,8 @@ public sealed class Room
 
     public DateTimeOffset? RevealAtUtc { get; private set; }
 
+    public DateTimeOffset? ScoreAtUtc { get; private set; }
+
     public PlayerId? CurrentStorytellerId { get; private set; }
 
     public CardId? StorytellerCardId { get; private set; }
@@ -187,7 +189,8 @@ public sealed class Room
             _scoreboard.ToArray(),
             _roundScoreResult?.PlayerScores.ToArray() ?? Array.Empty<PlayerRoundScore>(),
             AutomaticReveal,
-            RevealAtUtc);
+            RevealAtUtc,
+            ScoreAtUtc);
     }
 
     public static Room Restore(
@@ -206,7 +209,8 @@ public sealed class Room
             StorytellerCardId = snapshot.StorytellerCardId,
             Clue = snapshot.Clue,
             AutomaticReveal = snapshot.AutomaticReveal,
-            RevealAtUtc = snapshot.RevealAtUtc
+            RevealAtUtc = snapshot.RevealAtUtc,
+            ScoreAtUtc = snapshot.ScoreAtUtc
         };
 
         foreach (var playerSnapshot in snapshot.Players)
@@ -484,6 +488,9 @@ public sealed class Room
         }
 
         RevealStorytellerCardCore();
+        var labelDurationMs = _votingCardOwnerships.Sum(card =>
+            1400 + 500 * (Math.Max(1, _votes.Count(vote => vote.VotingCardId == card.VotingCardId)) - 1));
+        ScoreAtUtc = deadline.AddMilliseconds(3900 + labelDurationMs + 10000);
     }
 
     private void RevealStorytellerCardCore()
@@ -554,6 +561,7 @@ public sealed class Room
             .Select(player => new PlayerRoundScore(player.Id, player.Name, scoresByPlayerId[player.Id]))
             .ToArray());
         AddRoundScoresToScoreboard(_roundScoreResult.PlayerScores);
+        ScoreAtUtc = null;
         Phase = _scoreboard.Any(score => score.TotalPoints >= TargetScore)
             ? GamePhase.GameComplete
             : GamePhase.Scoring;
@@ -618,6 +626,7 @@ public sealed class Room
         StorytellerCardId = null;
         Clue = null;
         RevealAtUtc = null;
+        ScoreAtUtc = null;
         _guessCardSubmissions.Clear();
         _votingCardOwnerships.Clear();
         _votes.Clear();

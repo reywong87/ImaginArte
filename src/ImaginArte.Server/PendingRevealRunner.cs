@@ -15,6 +15,13 @@ public sealed class PendingRevealRunner(
             await publisher.PublishRoomUpdatedAsync(response, cancellationToken);
         }
 
-        return revealedRooms.Count;
+        var scoredRooms = await rooms.ScoreDueAsync(timeProvider.GetUtcNow(), cancellationToken);
+        foreach (var room in scoredRooms)
+        {
+            var response = RoomState.FromRoom(room).ToHttpResponse(presenceTracker);
+            await publisher.PublishRoomUpdatedAsync(response, cancellationToken);
+        }
+
+        return revealedRooms.Count + scoredRooms.Count;
     }
 }

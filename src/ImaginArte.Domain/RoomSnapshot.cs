@@ -16,7 +16,8 @@ public sealed record RoomSnapshot(
     IReadOnlyCollection<PlayerScore> Scoreboard,
     IReadOnlyCollection<PlayerRoundScore> RoundScores,
     bool AutomaticReveal = false,
-    DateTimeOffset? RevealAtUtc = null);
+    DateTimeOffset? RevealAtUtc = null,
+    DateTimeOffset? ScoreAtUtc = null);
 
 public sealed record PlayerSnapshot(
     PlayerId Id,

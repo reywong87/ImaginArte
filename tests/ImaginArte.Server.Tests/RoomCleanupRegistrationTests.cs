@@ -42,6 +42,38 @@ public sealed class RoomCleanupRegistrationTests
     }
 
     [Fact]
+    public async Task PendingRevealRunner_ScoresWithoutConnectedTvOnlyOnce()
+    {
+        using var application = CreateApplication("InMemory", cleanupEnabled: false);
+        var repository = application.Services.GetRequiredService<IRoomRepository>();
+        var room = Room.Create(new RoomCode("AUTO13"), automaticReveal: true);
+        var alice = PlayerId.New();
+        var bob = PlayerId.New();
+        var carla = PlayerId.New();
+        room.Join(alice, "Alice", AvatarId.Fox);
+        room.Join(bob, "Bob", AvatarId.Owl);
+        room.Join(carla, "Carla", AvatarId.Deer);
+        room.StartGame();
+        room.ChooseStorytellerCard(alice, room.GetHandFor(alice).First().Id, "A clue");
+        room.SubmitGuessCard(bob, room.GetHandFor(bob).First().Id);
+        room.SubmitGuessCard(carla, room.GetHandFor(carla).First().Id);
+        var card = room.VotingCardOwnerships.Single(item => item.IsStorytellerCard).VotingCardId;
+        var closedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        room.CastVote(bob, card, closedAt);
+        room.CastVote(carla, card, closedAt);
+        room.RevealStorytellerCardWhenDue(closedAt.AddSeconds(4));
+        await repository.AddAsync(room);
+
+        var runner = application.Services.GetRequiredService<PendingRevealRunner>();
+        Assert.Equal(1, await runner.RunOnceAsync());
+        Assert.Equal(0, await runner.RunOnceAsync());
+        var saved = await repository.GetByCodeAsync(room.Code);
+        Assert.NotNull(saved);
+        Assert.Equal(GamePhase.Scoring, saved.Phase);
+        Assert.Equal(4, saved.Scoreboard.Sum(score => score.TotalPoints));
+    }
+
+    [Fact]
     public void SQLiteProvider_WithCleanupEnabled_RegistersCleanupServices()
     {
         using var database = TemporarySqliteDatabase.Create();

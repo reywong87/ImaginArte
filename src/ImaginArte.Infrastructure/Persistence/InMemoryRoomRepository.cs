@@ -8,6 +8,27 @@ public sealed class InMemoryRoomRepository : IRoomRepository, IPendingRevealRepo
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Room> _rooms = new(StringComparer.Ordinal);
 
+    public Task<IReadOnlyCollection<Room>> ScoreDueAsync(
+        DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var scored = new List<Room>();
+            foreach (var room in _rooms.Values)
+            {
+                if (room is { AutomaticReveal: true, Phase: GamePhase.Reveal, ScoreAtUtc: { } deadline }
+                    && deadline <= now)
+                {
+                    room.ScoreRound();
+                    scored.Add(Room.Restore(room.ToSnapshot()));
+                }
+            }
+
+            return Task.FromResult<IReadOnlyCollection<Room>>(scored);
+        }
+    }
+
     public Task<IReadOnlyCollection<Room>> RevealDueAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
