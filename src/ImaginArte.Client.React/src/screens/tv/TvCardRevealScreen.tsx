@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import CeremonialWindowDecorations from '../../components/CeremonialWindowDecorations'
 import { getPlayerAvatar } from '../../models/playerAvatars'
@@ -9,13 +9,14 @@ import './TvCardRevealScreen.css'
 interface TvCardRevealScreenProps {
   room: RoomStateResponse
   animateLive: boolean
+  onReadingComplete: () => void
 }
 
 const VOTE_DELAY_MS = 1000
 const BETWEEN_VOTES_MS = 500
 const LABEL_ANIMATION_MS = 400
 
-function TvCardRevealScreen({ room, animateLive }: TvCardRevealScreenProps) {
+function TvCardRevealScreen({ room, animateLive, onReadingComplete }: TvCardRevealScreenProps) {
   const name = room.currentStoryteller?.name ?? 'el narrador'
 
   return (
@@ -37,6 +38,7 @@ function TvCardRevealScreen({ room, animateLive }: TvCardRevealScreenProps) {
           room={room}
           name={name}
           animateLive={animateLive}
+          onReadingComplete={onReadingComplete}
         />
       ) : null}
     </section>
@@ -69,6 +71,7 @@ function RevealPresentation({
   room,
   name,
   animateLive,
+  onReadingComplete,
 }: TvCardRevealScreenProps & { name: string }) {
   const reducedMotion = useReducedMotion() === true
   const [stage, setStage] = useState<'featured' | 'travel' | 'grid'>(() =>
@@ -83,6 +86,11 @@ function RevealPresentation({
   const activeCardId = orderedCards[visibleLabels - 1]?.votingCardId
   const activeResult = room.revealedCards.find((card) => card.votingCardId === activeCardId)
   const activeVoteCount = Math.max(1, activeResult?.votes.length ?? 0)
+  const onReadingCompleteRef = useRef(onReadingComplete)
+
+  useEffect(() => {
+    onReadingCompleteRef.current = onReadingComplete
+  }, [onReadingComplete])
 
   useEffect(() => {
     if (!animateLive || reducedMotion) return
@@ -100,6 +108,14 @@ function RevealPresentation({
 
     const duration = VOTE_DELAY_MS + (activeVoteCount - 1) * BETWEEN_VOTES_MS + LABEL_ANIMATION_MS
     const timer = window.setTimeout(() => setVisibleLabels((count) => count + 1), duration)
+    return () => window.clearTimeout(timer)
+  }, [animateLive, visibleStage, visibleLabels, room.votingCards.length, activeVoteCount])
+
+  useEffect(() => {
+    if (!animateLive || visibleStage !== 'grid' || visibleLabels < room.votingCards.length) return
+
+    const lastLabelDelay = VOTE_DELAY_MS + (activeVoteCount - 1) * BETWEEN_VOTES_MS
+    const timer = window.setTimeout(() => onReadingCompleteRef.current(), lastLabelDelay + 10000)
     return () => window.clearTimeout(timer)
   }, [animateLive, visibleStage, visibleLabels, room.votingCards.length, activeVoteCount])
 

@@ -42,6 +42,9 @@ interface LobbyViewState {
   errorMessage: string | null
   connectionStatus: RoomRealtimeStatus
   animateReveal: boolean
+  revealRoom: RoomStateResponse | null
+  readingComplete: boolean
+  animateScoreboard: boolean
 }
 
 interface TargetScoreSaveState {
@@ -74,6 +77,9 @@ function createLoadingState(roomCode: string, retryVersion: number): LobbyViewSt
     errorMessage: null,
     connectionStatus: 'connecting',
     animateReveal: false,
+    revealRoom: null,
+    readingComplete: false,
+    animateScoreboard: false,
   }
 }
 
@@ -145,12 +151,27 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
             ? currentState.room?.phase === RoomPhase.VoteReveal
               || (currentState.room?.phase === RoomPhase.Reveal && currentState.animateReveal)
             : false
+        const scored = updatedRoom.automaticReveal === true && (
+          updatedRoom.phase === RoomPhase.Scoring
+          || updatedRoom.phase === RoomPhase.RoundComplete
+          || updatedRoom.phase === RoomPhase.GameComplete
+        )
+        const liveScoring = source === 'live' && scored && (
+          (currentState.room?.phase === RoomPhase.Reveal && currentState.animateReveal)
+          || currentState.animateScoreboard
+        )
         return {
           ...currentState,
           room: updatedRoom,
           isLoading: false,
           errorMessage: null,
           animateReveal,
+          revealRoom: source === 'snapshot' ? null
+            : liveScoring ? currentState.revealRoom ?? currentState.room : null,
+          readingComplete: liveScoring || (source === 'live' && animateReveal
+            && currentState.room?.phase === RoomPhase.Reveal)
+            ? currentState.readingComplete : false,
+          animateScoreboard: liveScoring,
         }
       })
     }
@@ -171,6 +192,9 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
           errorMessage: null,
           connectionStatus: 'connecting',
           animateReveal: false,
+          revealRoom: null,
+          readingComplete: false,
+          animateScoreboard: false,
         })
         realtimeClient = createRoomRealtimeClient(roomCode, {
           onRoomUpdated: applyRoomSnapshot,
@@ -181,7 +205,12 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
 
             updateCurrentState({
               connectionStatus: status,
-              ...(status !== 'connected' ? { animateReveal: false } : {}),
+              ...(status !== 'connected' ? {
+                animateReveal: false,
+                revealRoom: null,
+                readingComplete: false,
+                animateScoreboard: false,
+              } : {}),
               ...(status === 'connected' ? { errorMessage: null } : {}),
             })
           },
@@ -215,6 +244,9 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
             errorMessage: getLobbyErrorMessage(error),
             connectionStatus: currentRoom ? 'disconnected' : 'connecting',
             animateReveal: false,
+            revealRoom: null,
+            readingComplete: false,
+            animateScoreboard: false,
           }
         })
       } finally {
@@ -458,10 +490,14 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
           <TvSubmissionProgressScreen room={room} />
         ) : room?.phase === RoomPhase.Voting ? (
           <TvVotingScreen room={room} />
-        ) : room?.automaticReveal && (room.phase === RoomPhase.VoteReveal || room.phase === RoomPhase.Reveal) ? (
-          <TvCardRevealScreen room={room} animateLive={visibleState.animateReveal} />
+        ) : room?.automaticReveal && (room.phase === RoomPhase.VoteReveal || room.phase === RoomPhase.Reveal || (visibleState.revealRoom && !visibleState.readingComplete)) ? (
+          <TvCardRevealScreen
+            room={visibleState.revealRoom ?? room}
+            animateLive={visibleState.animateReveal || visibleState.animateScoreboard}
+            onReadingComplete={() => setLobbyState((state) => ({ ...state, readingComplete: true }))}
+          />
         ) : room?.automaticReveal && (room.phase === RoomPhase.Scoring || room.phase === RoomPhase.RoundComplete || room.phase === RoomPhase.GameComplete) ? (
-          <TvRoundScoreboard room={room} />
+          <TvRoundScoreboard key={visibleState.animateScoreboard ? 'live' : 'recovered'} room={room} animateLive={visibleState.animateScoreboard} />
         ) : room?.phase === RoomPhase.VoteReveal ? (
           <section className="tv-lobby-screen__voting-closed" aria-label="Votación cerrada">
             <h2>Votación cerrada</h2>
