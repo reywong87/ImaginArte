@@ -26,6 +26,7 @@ import ProgressRoute from '../../components/progress-board/ProgressRoute'
 import TvSubmissionProgressScreen from './TvSubmissionProgressScreen'
 import TvVotingScreen from './TvVotingScreen'
 import TvCardRevealScreen from './TvCardRevealScreen'
+import TvRoundScoreboard from './TvRoundScoreboard'
 import TvWaitingForStorytellerScreen from './TvWaitingForStorytellerScreen'
 import './TvLobbyScreen.css'
 
@@ -459,6 +460,8 @@ function TvLobbyScreen({ roomCode }: TvLobbyScreenProps) {
           <TvVotingScreen room={room} />
         ) : room?.automaticReveal && (room.phase === RoomPhase.VoteReveal || room.phase === RoomPhase.Reveal) ? (
           <TvCardRevealScreen room={room} animateLive={visibleState.animateReveal} />
+        ) : room?.automaticReveal && (room.phase === RoomPhase.Scoring || room.phase === RoomPhase.RoundComplete || room.phase === RoomPhase.GameComplete) ? (
+          <TvRoundScoreboard room={room} />
         ) : room?.phase === RoomPhase.VoteReveal ? (
           <section className="tv-lobby-screen__voting-closed" aria-label="Votación cerrada">
             <h2>Votación cerrada</h2>

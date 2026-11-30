@@ -1,0 +1,68 @@
+.tv-round-scoreboard {
+  width: min(44rem, 65vw);
+  max-height: 70vh;
+  align-self: center;
+  box-sizing: border-box;
+  margin-block: auto;
+}
+
+.tv-round-scoreboard__content {
+  padding: clamp(0.2rem, 1vh, 0.75rem) clamp(0.6rem, 2vw, 1.8rem);
+}
+
+.tv-round-scoreboard h2 {
+  margin: 0 0 clamp(0.3rem, 1vh, 0.75rem);
+  color: #fbf4e2;
+  font-size: clamp(1.5rem, 3vw, 2.75rem);
+  text-align: center;
+}
+
+.tv-round-scoreboard table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(1rem, 1.7vw, 1.7rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-round-scoreboard thead {
+  border-block: 1px solid #c18a2e;
+  color: #f2c66d;
+}
+
+.tv-round-scoreboard th,
+.tv-round-scoreboard td {
+  padding: clamp(0.1rem, 0.5vh, 0.35rem) 0.5rem;
+  text-align: center;
+}
+
+.tv-round-scoreboard th:first-child {
+  width: 60%;
+  text-align: left;
+}
+
+.tv-round-scoreboard tbody tr:nth-child(even) {
+  background: rgb(255 255 255 / 5%);
+}
+
+.tv-round-scoreboard tbody th {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.tv-round-scoreboard__avatar {
+  width: clamp(1.8rem, 4vh, 3rem);
+  height: clamp(1.8rem, 4vh, 3rem);
+  flex: 0 0 auto;
+  border: 1px solid #e0ad48;
+  border-radius: 50%;
+  background-image: url('../../assets/player-avatars-atlas.png');
+  background-size: 400% 400%;
+}
+
+.tv-round-scoreboard__points {
+  color: #f2c15c;
+  font-weight: 700;
+}
